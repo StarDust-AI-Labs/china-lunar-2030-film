@@ -373,7 +373,7 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.outputEncoding = THREE.sRGBEncoding;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 0.94;
+      renderer.toneMappingExposure = 0.82;
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       container.appendChild(renderer.domElement);
@@ -793,8 +793,8 @@
             vec3 col = mix(vec3(1.0, 0.99, 0.96), vec3(0.42, 0.82, 1.0), smoothstep(0.02, 0.26, down));
             col = mix(col, vec3(0.44, 0.50, 1.0), smoothstep(0.26, 0.82, down));
             col += vec3(0.55, 0.78, 1.0) * coreHot;
-            float alpha = fade * (0.35 + 0.65 * edge) * mach * uIntensity * 0.96;
-            gl_FragColor = vec4(col * 1.95, clamp(alpha, 0.0, 1.0));
+            float alpha = fade * (0.22 + 0.78 * edge) * mach * uIntensity * 0.72;
+            gl_FragColor = vec4(col * 1.18, clamp(alpha, 0.0, 1.0));
           }
         `
       });
@@ -816,7 +816,7 @@
             float flicker = 0.92 + 0.08 * sin(down * 42.0 - uTime * 68.0);
             float fade = pow(1.0 - down, 2.2) * smoothstep(0.0, 0.02, down);
             vec3 col = mix(vec3(1.0, 0.98, 0.94), vec3(0.58, 0.88, 1.0), smoothstep(0.0, 0.65, down));
-            gl_FragColor = vec4(col * 2.2, clamp(fade * flicker * uIntensity * 0.95, 0.0, 1.0));
+            gl_FragColor = vec4(col * 1.25, clamp(fade * flicker * uIntensity * 0.62, 0.0, 1.0));
           }
         `
       });
