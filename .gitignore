@@ -8,3 +8,5 @@ earth_tex*/
 moon_tex*/
 qa_*/
 debug_shots/
+output/
+*.mp4
