@@ -1,34 +1,21 @@
-# Shot 1 Specification: Long March 10 (CZ-10) Wenchang Vertical Launch
+# 镜头 1 导演与工程规格书：长征十号 × 揽月着陆器文昌出征 (`shot1_cz10_launch.html`)
 
-## 1. User Request Alignment & Functional Scope
-- Build Shot 1 of the China Crewed Lunar Landing cinematic video in Three.js (`shot1_cz10_launch.html`), benchmarked against SpaceX's Starship/Mars cinematic animation style.
-- Showcase the first Long March 10 (CZ-10) rocket carrying the Lanyue (揽月) lunar lander launching vertically from Hainan Wenchang Launch Site at dawn, climbing into the upper atmosphere, and performing side-booster separation.
-- Interactive Cinema Director Controls:
-  - Play / Pause toggle (`Space` shortcut)
-  - Restart button (`R` shortcut)
-  - Continuous timeline scrubber (`0.0s` to `22.0s`)
-  - Camera mode selector: Auto Director (3-beat cinematic choreography), Pad Low-Angle, Coastal Telephoto Tracking, Onboard Booster Cam, and Free Orbit (mouse drag / wheel zoom)
-  - Aspect ratio toggle: `2.35:1` Cinema Letterbox vs `16:9` Full Viewport
-  - HUD visibility toggle (`H` shortcut) for clean framing review
-  - Synthesized Web Audio API launch SFX (ignition roar, low-frequency rumble, LOX venting hiss, countdown tones) with Mute/Unmute toggle (initialized on user gesture)
+## 1. 规格概览（与当前主线代码完全对齐）
+- **文件位置**：`shots/shot1_cz10_launch.html`
+- **标准时长**：`33.0s`（全片 7 幕总时长 `201.0s`）
+- **画幅与渲染**：默认 `2.39:1` IMAX 宽银幕（支持一键切换 `16:9`），Three.js r128 WebGL + ACES Filmic 色调映射 + 自定义海岸日落 PMREM 环境贴图。
+- **航天器资产**：统一调用 `shared/spacecraft_kit.js` 的 CMSA 官方构型“揽月”月面着陆器（推进舱 + 26 吨级登月舱 + 4×7500N YF-36 变推力引擎 + 折叠着陆腿与登月梯 + 探索号月球车挂载位）。
 
-## 2. Grounded Real-World Data Inventory (Verified from CMSA / Official Media)
-- Mission Name: China Crewed Lunar Exploration Program (2030 target, "Two Launches, Lunar Orbit Docking" architecture)
-- Launch Vehicle: Long March 10 (CZ-10 / 长征十号)
-  - Height: 92.5 m
-  - Core & Booster Diameter: 5.0 m (core stage + 2 side boosters)
-  - Liftoff Mass: ~2,189 t
-  - Liftoff Thrust: ~2,678 t (7 engines per core/booster = 21 engines at liftoff)
-  - TLI Payload Capacity: >= 27 t
-- Payload (Launch #1): Lanyue (揽月) Lunar Lander (~26 t, propulsion stage + descent/ascent cabin)
-- Launch Site: Hainan Wenchang Spacecraft Launch Site (海南文昌航天发射场)
+## 2. 六段式电影分镜与飞行时序（修正真实航天顺序）
+| 片段 | 影片时间 | 任务时钟 | 摄影机调度与核心事件 |
+| --- | --- | --- | --- |
+| Cut 1 黄金海岸建立 | `0.0s – 5.8s` | `T-08.2s → T-02.4s` | 文昌南海海岸低空航拍推近，深蓝暮空与暖橙余晖映衬长征十号与勤务塔，液氧排气雾飘散 |
+| Cut 2 低仰角点火 | `5.8s – 9.8s` | `T-02.4s → T+01.6s` | `T_IGNITION = 6.2s` 21 台 YF-100K/L 并联点火，千吨级导流槽水雾爆发，`T_LIFTOFF = 8.2s` 拔地而起 |
+| Cut 3 侧舷环绕跟拍 | `9.8s – 15.8s` | `T+01.6s → T+07.6s` | 航拍机侧翼大环绕跟拍，三芯并联 2,678 吨推力托举升空 |
+| Cut 4 地面长焦仰拍 | `15.8s – 20.4s` | `T+07.6s → T+12.2s` | 地面长焦穿越云层仰拍，进入最大动压（Max-Q）阶段 |
+| Cut 5 箭体视角分离 | `20.4s – 26.2s` | `T+02:40 → T+03:45` | `T_STAGING = 21.6s` 助推器分离；**`T_FAIRING = 23.4s`（~115 km）在入轨前抛整流罩**，“揽月”亮相 |
+| Cut 6 近地轨道入轨 | `26.2s – 33.0s` | `T+08:45+` | `T_LEO = 26.2s` 进入 220 km 近地轨道（7.85 km/s），真实 4K 地球弧线映衬“揽月”着陆器 |
 
-## 3. Timeline Choreography (22.0s Total)
-- Beat 1 (0.0s – 6.0s | T-6.0s to T-0.0s): Dawn low-angle crane reveal around the 92.5m CZ-10 on the Wenchang pad; sweeping searchlights; cryogenic LOX mist; umbilical swing arms retract at 3.0s; 21-engine ignition at 4.5s with blinding bloom and billowing flame-trench steam.
-- Beat 2 (6.0s – 15.0s | T+0.0s to T+9.0s): Vertical liftoff with physical camera shake; rocket clears the umbilical tower and pitches slightly eastward over the South China Sea; climbs through dawn cloud layer as sky deepens from twilight gold to deep navy.
-- Beat 3 (15.0s – 22.0s | T+9.0s to T+16.0s): Cut to Onboard Hull Camera looking aft along the white fuselage toward the curving sunlit Earth and coastline; at 18.5s (T+12.5s), both 5m side boosters ignite separation motors, detach, and tumble gracefully away into the darkening upper atmosphere.
-
-## 4. State Model & Verification Rules
-- Single master timeline state (`currentTime`, `duration = 22.0`, `isPlaying`, `cameraMode`, `letterbox`, `hudVisible`, `sfxEnabled`).
-- Every UI control mutates state and immediately updates the WebGL scene, HUD telemetry readouts (altitude, velocity, mission phase, T-clock), and active button styling.
-- Zero external texture URLs or local file paths; all rocket hull markings, cloud/smoke sprites, and starfields are procedurally generated via HTML5 Canvas and GLSL shaders.
+## 3. 工程接口与离线导出
+- 暴露标准确定性帧渲染钩子 `window.__renderFrame(timeSec)`，支持 `scripts/render_mp4.py` 逐帧无抖动离线导出。
+- 字幕采用左下角安全区低干扰排版，确保不遮挡中心火箭与航天器主体。
