@@ -10,10 +10,12 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SHOTS_DIR = REPO_ROOT / 'shots'
 REELS_DIR = REPO_ROOT / 'reels'
+s0  = read_file(SHOTS_DIR / 'shot0_cinema_opener.html')
 s1  = read_file(SHOTS_DIR / 'shot1_cz10_launch.html')
 s15 = read_file(SHOTS_DIR / 'shot1_5_tli_separation.html')
 s2  = read_file(SHOTS_DIR / 'shot2_lanyue_lunar_orbit.html')
 s3  = read_file(SHOTS_DIR / 'shot3_mengzhou_launch.html')
+s35 = read_file(SHOTS_DIR / 'shot3_5_crew_tli_cabin.html')
 s4  = read_file(SHOTS_DIR / 'shot4_lunar_orbit_docking.html')
 s5  = read_file(SHOTS_DIR / 'shot5_lunar_descent_landing.html')
 s6  = read_file(SHOTS_DIR / 'shot6_ascent_docking_return.html')
@@ -39,7 +41,7 @@ def instrument_shot(html, shot_id):
     hide_css = "<style>#director-dock,#audio-prompt,.orbit-hint{display:none!important;}</style>\n</head>"
     html = html.replace("</head>", hide_css, 1)
 
-    if shot_id in ('shot1', 'shot2', 'shot3', 'shot4', 'shot5', 'shot6'):
+    if shot_id in ('shot0', 'shot1', 'shot2', 'shot3', 'shot3_5', 'shot4', 'shot5', 'shot6'):
         old_loop = """      let lastTs = performance.now();
       function animate(now) {
         requestAnimationFrame(animate);
@@ -151,10 +153,12 @@ def instrument_shot(html, shot_id):
     return html
 
 shots_i = {
+    'shot0':   instrument_shot(s0,  'shot0'),
     'shot1':   instrument_shot(s1,  'shot1'),
     'shot1_5': instrument_shot(s15, 'shot1_5'),
     'shot2':   instrument_shot(s2,  'shot2'),
     'shot3':   instrument_shot(s3,  'shot3'),
+    'shot3_5': instrument_shot(s35, 'shot3_5'),
     'shot4':   instrument_shot(s4,  'shot4'),
     'shot5':   instrument_shot(s5,  'shot5'),
     'shot6':   instrument_shot(s6,  'shot6'),
@@ -170,7 +174,7 @@ reel_html = f"""<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>2030 中国载人登月 · 全任务完整连贯电影成片（7 幕 · 201 秒）</title>
+  <title>2030 中国载人登月 · 全任务完整连贯电影成片（9 幕 · 228 秒）</title>
   <style>
     :root {{
       --bg: #000;
@@ -280,15 +284,17 @@ reel_html = f"""<!DOCTYPE html>
     <div id="reel-progress-wrap" title="点击跳转全片时间轴">
       <div id="reel-progress-track"><div id="reel-progress-fill"></div></div>
     </div>
-    <span id="reel-time">000.0 / 201.0s</span>
+    <span id="reel-time">000.0 / 228.0s</span>
     <span class="m-sep"></span>
-    <button class="m-btn active" data-idx="0" type="button">01 揽月发射</button>
-    <button class="m-btn" data-idx="1" type="button">02 奔月分离</button>
-    <button class="m-btn" data-idx="2" type="button">03 近月制动</button>
-    <button class="m-btn" data-idx="3" type="button">04 梦舟出征</button>
-    <button class="m-btn" data-idx="4" type="button">05 环月对接</button>
-    <button class="m-btn" data-idx="5" type="button">06 动力登月</button>
-    <button class="m-btn" data-idx="6" type="button">07 起飞凯旋</button>
+    <button class="m-btn active" data-idx="0" type="button">00 震撼片头</button>
+    <button class="m-btn" data-idx="1" type="button">01 揽月发射</button>
+    <button class="m-btn" data-idx="2" type="button">02 奔月分离</button>
+    <button class="m-btn" data-idx="3" type="button">03 近月制动</button>
+    <button class="m-btn" data-idx="4" type="button">04 梦舟夜发</button>
+    <button class="m-btn" data-idx="5" type="button">05 三人奔月</button>
+    <button class="m-btn" data-idx="6" type="button">06 环月对接</button>
+    <button class="m-btn" data-idx="7" type="button">07 登月勘察</button>
+    <button class="m-btn" data-idx="8" type="button">08 转移凯旋</button>
     <span class="m-sep"></span>
     <button class="m-btn" id="m-audio" type="button">🔇 音效</button>
   </div>
@@ -298,15 +304,17 @@ reel_html = f"""<!DOCTYPE html>
     (function () {{
       'use strict';
       const CHAPTERS = [
-        {{ id: 'shot1',   tag: 'ACT 01 · WENCHANG SUNSET LAUNCH',     title: '首次发射 · “揽月”着陆器出征',         duration: 33.0, offset: 0.0,   html: {safe_json(shots_i['shot1'])} }},
-        {{ id: 'shot1_5', tag: 'ACT 02 · TRANS-LUNAR INJECTION',      title: '地月转移 · 船箭分离奔月',             duration: 24.0, offset: 33.0,  html: {safe_json(shots_i['shot1_5'])} }},
-        {{ id: 'shot2',   tag: 'ACT 03 · LUNAR ORBIT INSERTION',      title: '38 万公里 · 环月近月制动',            duration: 28.0, offset: 57.0,  html: {safe_json(shots_i['shot2'])} }},
-        {{ id: 'shot3',   tag: 'ACT 04 · WENCHANG NIGHT CREWED LAUNCH', title: '深夜二次发射 · “梦舟”载人出征',     duration: 22.0, offset: 85.0,  html: {safe_json(shots_i['shot3'])} }},
-        {{ id: 'shot4',   tag: 'ACT 05 · LUNAR ORBIT DOCKING',        title: '环月交会对接 · 航天员转移',           duration: 28.0, offset: 107.0, html: {safe_json(shots_i['shot4'])} }},
-        {{ id: 'shot5',   tag: 'ACT 06 · POWERED DESCENT & LANDING',  title: '动力下降 · 月面软着陆与红旗',         duration: 32.0, offset: 135.0, html: {safe_json(shots_i['shot5'])} }},
-        {{ id: 'shot6',   tag: 'ACT 07 · ASCENT · REDOCK · HOME',     title: '月面起飞 · 二次对接 · 凯旋返回地球',  duration: 34.0, offset: 167.0, html: {safe_json(shots_i['shot6'])} }}
+        {{ id: 'shot0',   tag: 'PROLOGUE · CHINA CREWED LUNAR MISSION', title: '2030 · 中国载人登月计划',             duration: 9.0,  offset: 0.0,   html: {safe_json(shots_i['shot0'])} }},
+        {{ id: 'shot1',   tag: 'ACT 01 · WENCHANG SUNSET LAUNCH',       title: '首次发射 · “揽月”着陆器出征',         duration: 33.0, offset: 9.0,   html: {safe_json(shots_i['shot1'])} }},
+        {{ id: 'shot1_5', tag: 'ACT 02 · TRANS-LUNAR INJECTION',        title: '地月转移 · 船箭分离奔月',             duration: 24.0, offset: 42.0,  html: {safe_json(shots_i['shot1_5'])} }},
+        {{ id: 'shot2',   tag: 'ACT 03 · LUNAR ORBIT INSERTION',        title: '38 万公里 · 环月近月制动',            duration: 28.0, offset: 66.0,  html: {safe_json(shots_i['shot2'])} }},
+        {{ id: 'shot3',   tag: 'ACT 04 · WENCHANG NIGHT CREWED LAUNCH', title: '星夜二次发射 · “梦舟”载人出征',       duration: 22.0, offset: 94.0,  html: {safe_json(shots_i['shot3'])} }},
+        {{ id: 'shot3_5', tag: 'ACT 05 · TRANS-LUNAR CREW CABIN',       title: '三名航天员齐聚“梦舟”共赴月球',       duration: 10.0, offset: 116.0, html: {safe_json(shots_i['shot3_5'])} }},
+        {{ id: 'shot4',   tag: 'ACT 06 · LUNAR ORBIT DOCKING',          title: '环月交会对接 · 航天员转移',           duration: 28.0, offset: 126.0, html: {safe_json(shots_i['shot4'])} }},
+        {{ id: 'shot5',   tag: 'ACT 07 · DESCENT · SURVEY · FLAG',      title: '动力下降 · 月面着陆与科考勘察',       duration: 36.0, offset: 154.0, html: {safe_json(shots_i['shot5'])} }},
+        {{ id: 'shot6',   tag: 'ACT 08 · ASCENT · TRANSFER · HOME',     title: '整舱起飞 · 穿舱转移 · 凯旋返回地球',  duration: 38.0, offset: 190.0, html: {safe_json(shots_i['shot6'])} }}
       ];
-      const TOTAL_DUR = 201.0;
+      const TOTAL_DUR = 228.0;
 
       const frames = [document.getElementById('stage-a'), document.getElementById('stage-b')];
       const fader = document.getElementById('reel-fader');

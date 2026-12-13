@@ -127,25 +127,36 @@
 
 /* === COMMERCIAL_SUBTITLE_SAFE_ZONE === */
 #film-title-overlay, .film-title-overlay {
-  left: 4.5% !important;
+  left: 50% !important;
   right: auto !important;
-  transform: none !important;
-  text-align: left !important;
-  bottom: calc(var(--bar-h, 9vh) + 18px) !important;
-  max-width: min(560px, 76vw) !important;
-  padding: 10px 18px !important;
-  border-left: 2px solid rgba(226, 184, 120, 0.78) !important;
-  background: linear-gradient(90deg, rgba(6, 10, 18, 0.68) 0%, rgba(6, 10, 18, 0.0) 100%) !important;
-  border-radius: 2px !important;
+  transform: translateX(-50%) !important;
+  text-align: center !important;
+  bottom: calc(var(--bar-h, 9vh) + 20px) !important;
+  width: min(92vw, 980px) !important;
+  max-width: min(92vw, 980px) !important;
+  padding: 12px 24px 14px !important;
+  border-left: none !important;
+  border-bottom: 2px solid rgba(243, 202, 130, 0.72) !important;
+  background: radial-gradient(ellipse at center, rgba(4, 8, 16, 0.72) 0%, rgba(4, 8, 16, 0.25) 65%, rgba(4, 8, 16, 0.0) 100%) !important;
+  border-radius: 6px !important;
 }
 .film-kicker {
-  font-size: 9.5px !important;
-  letter-spacing: 0.28em !important;
-  margin-bottom: 4px !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", sans-serif !important;
+  font-size: clamp(11.5px, 1.28vw, 16px) !important;
+  letter-spacing: 0.34em !important;
+  color: #f3ca82 !important;
+  font-weight: 600 !important;
+  margin-bottom: 8px !important;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.96) !important;
 }
 .film-heading {
-  font-size: clamp(14px, 1.75vw, 20px) !important;
+  font-family: "Songti SC", "Noto Serif SC", "Source Han Serif CN", "STSong", "PingFang SC", serif !important;
+  font-size: clamp(23px, 3.1vw, 42px) !important;
+  font-weight: 700 !important;
   letter-spacing: 0.14em !important;
+  line-height: 1.24 !important;
+  color: #ffffff !important;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.98), 0 0 18px rgba(0, 0, 0, 0.88) !important;
 }
 /* === COMMERCIAL_SUBTITLE_SAFE_ZONE_END === */
 
@@ -174,8 +185,8 @@
   <div id="director-dock">
     <button class="ctrl-btn primary" id="btn-play" type="button">暂停</button>
     <button class="ctrl-btn" id="btn-restart" type="button">重播</button>
-    <input type="range" id="scrubber" min="0" max="34" step="0.02" value="0" aria-label="时间轴" />
-    <span id="time-readout">00.0 / 34.0s</span>
+    <input type="range" id="scrubber" min="0" max="38" step="0.02" value="0" aria-label="时间轴" />
+    <span id="time-readout">00.0 / 38.0s</span>
     <span class="dock-sep"></span>
     <div id="camera-group" style="display:flex;gap:4px;">
       <button class="ctrl-btn active" data-cam="auto" type="button">导演剪辑</button>
@@ -433,48 +444,76 @@
       landerGroup.add(roverPack);
     }
 
-    // 4 Splayed Landing Legs (leg 0 includes integrated EVA boarding ladder!)
+    // Helper: watertight endpoint-to-endpoint strut builder (guarantees exact mechanical joints!)
+    function addStrut(parent, pA, pB, rTop, rBot, mat) {
+      const dir = new THREE.Vector3().subVectors(pB, pA);
+      const len = dir.length();
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, len, 10), mat);
+      mesh.position.copy(pA).addScaledVector(dir, 0.5);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      mesh.castShadow = true;
+      parent.add(mesh);
+      return mesh;
+    }
+
+    // 4 Authentic Telescoping A-Frame Landing Legs (exact mechanical joints, zero floating pads!)
+    // Local +Z of each pivot points radially OUTWARD from lander center!
     const legPivots = [];
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2 + Math.PI / 4;
       const piv = new THREE.Group();
-      piv.position.set(Math.cos(a) * 1.92, 0.58, Math.sin(a) * 1.92);
-      piv.rotation.y = -a + Math.PI / 2;
+      piv.position.set(Math.cos(a) * 1.88, 0.95, Math.sin(a) * 1.88);
+      piv.rotation.y = Math.PI / 2 - a; // Maps local +Z (0,0,1) -> (cos a, 0, sin a) radially outward!
 
-      const mainStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 2.55, 10), titaniumMat);
-      mainStrut.position.set(0, -1.12, 0.48);
-      mainStrut.rotation.x = 0.42;
-      piv.add(mainStrut);
+      // Exact joint coordinates in pivot-local space (when deployed, footpad bottom rests at lander y = -1.65)
+      const pHip     = new THREE.Vector3(0,  0.42, 0.02);   // Upper hull hinge
+      const pLowerL  = new THREE.Vector3(-0.48, -0.62, -0.04); // Lower left A-frame lug
+      const pLowerR  = new THREE.Vector3( 0.48, -0.62, -0.04); // Lower right A-frame lug
+      const pKnee    = new THREE.Vector3(0, -1.15, 0.78);   // Telescoping shock-absorber collar
+      const pFoot    = new THREE.Vector3(0, -2.52, 1.38);   // Ball-joint ankle above footpad
 
-      const upperBrace = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.45, 8), darkMetalMat);
-      upperBrace.position.set(0, 0.05, 0.56);
-      upperBrace.rotation.x = -0.85;
-      piv.add(upperBrace);
+      // Upper telescoping cylinder (thick gold-wrapped shock housing: pHip -> pKnee)
+      addStrut(piv, pHip, pKnee, 0.088, 0.082, goldMat);
+      // Lower chrome/titanium piston rod (pKnee -> pFoot)
+      addStrut(piv, pKnee, pFoot, 0.056, 0.052, titaniumMat);
+      // Twin A-frame diagonal drag braces (pLowerL/R -> pKnee)
+      addStrut(piv, pLowerL, pKnee, 0.040, 0.040, darkMetalMat);
+      addStrut(piv, pLowerR, pKnee, 0.040, 0.040, darkMetalMat);
+      // Secondary lateral stabilizer struts (pLowerL/R -> mid-lower leg)
+      const pMidLow = new THREE.Vector3().lerpVectors(pKnee, pFoot, 0.42);
+      addStrut(piv, pLowerL, pMidLow, 0.028, 0.028, titaniumMat);
+      addStrut(piv, pLowerR, pMidLow, 0.028, 0.028, titaniumMat);
 
-      const footPad = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.50, 0.10, 16), goldMat);
-      footPad.position.set(0, -2.25, 1.02);
+      // Joint clevis collar at knee & ankle ball joint
+      const kneeCollar = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), darkMetalMat);
+      kneeCollar.position.copy(pKnee);
+      piv.add(kneeCollar);
+      const ankleBall = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), darkMetalMat);
+      ankleBall.position.copy(pFoot);
+      piv.add(ankleBall);
+
+      // Wide dish-shaped lunar footpad resting flat at y = -2.60 (lander y = 0.95 - 2.60 = -1.65!)
+      const footPad = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.56, 0.14, 20), goldMat);
+      footPad.position.set(pFoot.x, pFoot.y - 0.06, pFoot.z);
+      footPad.castShadow = true;
       piv.add(footPad);
 
-      // Integrated EVA ladder on front-right landing leg (i === 0)
+      // Integrated EVA boarding ladder aligned cleanly along leg 0 (pHip -> pFoot, offset slightly +Z)
       if (i === 0) {
-        const ladderGroup = new THREE.Group();
-        ladderGroup.position.set(0, -1.05, 0.60);
-        ladderGroup.rotation.x = 0.42;
-        for (const railX of [-0.20, 0.20]) {
-          const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 2.15, 6), plainWhiteMat);
-          rail.position.x = railX;
-          ladderGroup.add(rail);
+        const ladTop = pHip.clone().add(new THREE.Vector3(0, -0.08, 0.16));
+        const ladBot = pFoot.clone().add(new THREE.Vector3(0, 0.14, 0.16));
+        addStrut(piv, ladTop.clone().add(new THREE.Vector3(-0.20, 0, 0)), ladBot.clone().add(new THREE.Vector3(-0.20, 0, 0)), 0.018, 0.018, plainWhiteMat);
+        addStrut(piv, ladTop.clone().add(new THREE.Vector3( 0.20, 0, 0)), ladBot.clone().add(new THREE.Vector3( 0.20, 0, 0)), 0.018, 0.018, plainWhiteMat);
+        for (let r = 1; r <= 8; r++) {
+          const f = r / 9;
+          const rL = new THREE.Vector3().lerpVectors(ladTop, ladBot, f).add(new THREE.Vector3(-0.20, 0, 0));
+          const rR = new THREE.Vector3().lerpVectors(ladTop, ladBot, f).add(new THREE.Vector3( 0.20, 0, 0));
+          addStrut(piv, rL, rR, 0.014, 0.014, plainWhiteMat);
         }
-        for (let r = 0; r < 8; r++) {
-          const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.40, 6), plainWhiteMat);
-          rung.rotation.z = Math.PI / 2;
-          rung.position.y = -0.92 + r * 0.26;
-          ladderGroup.add(rung);
-        }
-        piv.add(ladderGroup);
       }
 
-      piv.rotation.x = legsDeployed ? 0.0 : -0.98;
+      // Stowed folds cleanly UPWARD (+0.95 rad around X pulls +Z/-Y up against the hull!)
+      piv.rotation.x = legsDeployed ? 0.0 : 0.96;
       landerGroup.add(piv);
       legPivots.push(piv);
     }
@@ -539,7 +578,7 @@
       nozzles,
       roverPack,
       setLegsDeploy(p) {
-        for (const piv of legPivots) piv.rotation.x = THREE.MathUtils.lerp(-0.98, 0.0, p);
+        for (const piv of legPivots) piv.rotation.x = THREE.MathUtils.lerp(0.96, 0.0, p);
       },
       setSolarDeploy(p) {
         const s = Math.max(0.01, p);
@@ -815,10 +854,12 @@
   <script>
     (function () {
       'use strict';
-      const DURATION   = 34.0;
-      const T_REDOCK   = 10.2;  // Cut to Act 2: Lunar Orbit Second Docking & TEI burn
-      const T_REENTRY  = 19.6;  // Cut to Act 3: 11.2 km/s Hypersonic Plasma Reentry over real Earth
-      const T_CHUTE    = 26.8;  // Cut to Act 4: Triple Red-White Main Parachutes over golden steppe
+      const DURATION   = 38.0;
+      const T_REDOCK   = 8.8;   // Cut to Act 2: Lunar Orbit Second Docking
+      const T_TRANSFER = 14.6;  // Cut to Act 2.5: Astronauts & Lunar Sample Transfer to Mengzhou Capsule!
+      const T_TEI      = 20.4;  // Cut to Act 2.8: Mengzhou TEI Departure Burn
+      const T_REENTRY  = 24.4;  // Cut to Act 3: 11.2 km/s Hypersonic Plasma Reentry over real Earth
+      const T_CHUTE    = 31.2;  // Cut to Act 4: Triple Red-White Main Parachutes + 6 Airbags over Dongfeng Gobi
 
       const state = {
         time: 0, isPlaying: true, cameraMode: 'auto',
@@ -1060,6 +1101,61 @@
       gRedock.add(rdMengzhou);
 
       // =========================================================================
+      // ACT 2.5 GROUP: ASTRONAUTS & LUNAR SAMPLE TRANSFER INTO MENGZHOU CAPSULE
+      // =========================================================================
+      const gTransfer = new THREE.Group();
+      scene.add(gTransfer);
+
+      // Illuminated pressurized cylindrical docking tunnel (Lanyue left -X -> Mengzhou right +X)
+      const tunnelMat = new THREE.MeshStandardMaterial({ color: 0x2b384d, roughness: 0.58, metalness: 0.52, side: THREE.BackSide });
+      const tunnelCyl = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 14, 32, 1, true), tunnelMat);
+      tunnelCyl.rotation.z = Math.PI / 2;
+      gTransfer.add(tunnelCyl);
+
+      // Glowing structural guide ribs & cyan/warm cabin LED rings along corridor
+      const ribMat = new THREE.MeshStandardMaterial({ color: 0x2a364a, roughness: 0.35, metalness: 0.72 });
+      const ledRingMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      for (let x = -5.5; x <= 5.5; x += 2.2) {
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(2.02, 0.08, 10, 32), ribMat);
+        rib.rotation.y = Math.PI / 2; rib.position.x = x; gTransfer.add(rib);
+        const led = new THREE.Mesh(new THREE.TorusGeometry(1.94, 0.025, 8, 32), ledRingMat);
+        led.rotation.y = Math.PI / 2; led.position.x = x + 0.12; gTransfer.add(led);
+      }
+      // Mengzhou open hatch bulkhead at right end (+X = +5.6)
+      const mzHatchFrame = new THREE.Mesh(new THREE.TorusGeometry(1.32, 0.24, 14, 32), ribMat);
+      mzHatchFrame.rotation.y = Math.PI / 2; mzHatchFrame.position.x = 5.6; gTransfer.add(mzHatchFrame);
+      const farBulkhead = new THREE.Mesh(new THREE.CircleGeometry(2.15, 32), new THREE.MeshStandardMaterial({ color: 0x1a2538, roughness: 0.55, metalness: 0.45 }));
+      farBulkhead.rotation.y = Math.PI / 2; farBulkhead.position.x = -6.8; gTransfer.add(farBulkhead);
+      const farWindow = new THREE.Mesh(new THREE.CircleGeometry(0.62, 24), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+      farWindow.rotation.y = Math.PI / 2; farWindow.position.x = -6.75; gTransfer.add(farWindow);
+      const tunnelKey = new THREE.PointLight(0xffebd0, 1.15, 22);
+      tunnelKey.position.set(1.5, 0.8, 1.2); gTransfer.add(tunnelKey);
+      const tunnelFill = new THREE.PointLight(0x60a5fa, 1.3, 20);
+      tunnelFill.position.set(-3.5, -0.5, 0.5); gTransfer.add(tunnelFill);
+
+      // Returning Astronaut #1 floating horizontally through tunnel carrying Golden Lunar Sample Canister!
+      const tfAstro1 = window.SpacecraftKit.createWangyuAstronaut(THREE, { withSampler: false });
+      tfAstro1.rotation.set(0, Math.PI / 2, -Math.PI / 2 + 0.12);
+      const sampleCanister = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.18, 0.52, 18),
+        new THREE.MeshStandardMaterial({ color: 0xf4c45c, metalness: 0.9, roughness: 0.18, emissive: 0x4a2f00 })
+      );
+      sampleCanister.position.set(0.18, 1.25, 0.45);
+      tfAstro1.add(sampleCanister);
+      gTransfer.add(tfAstro1);
+
+      // Returning Astronaut #2 gliding right behind into Mengzhou return capsule
+      const tfAstro2 = window.SpacecraftKit.createWangyuAstronaut(THREE, { withSampler: false });
+      tfAstro2.rotation.set(0.15, Math.PI / 2, -Math.PI / 2 + 0.08);
+      gTransfer.add(tfAstro2);
+
+      // 3rd Orbital Crewmember welcoming them at the Mengzhou capsule hatch (+X = +4.4)
+      const tfAstro3 = window.SpacecraftKit.createWangyuAstronaut(THREE, { withSampler: false });
+      tfAstro3.position.set(4.5, -0.85, -0.3);
+      tfAstro3.rotation.y = -Math.PI / 2;
+      gTransfer.add(tfAstro3);
+
+      // =========================================================================
       // ACT 3 GROUP: 11.2 KM/S HYPERSONIC PLASMA REENTRY OVER REAL EARTH
       // =========================================================================
       const gReentry = new THREE.Group();
@@ -1280,23 +1376,28 @@
         let mode = state.cameraMode;
         if (mode === 'auto') {
           if (t < T_REDOCK) mode = 'ascent';
-          else if (t < T_REENTRY) mode = 'redock';
+          else if (t < T_TRANSFER) mode = 'redock';
+          else if (t < T_TEI) mode = 'transfer';
+          else if (t < T_REENTRY) mode = 'tei';
           else if (t < T_CHUTE) mode = 'reentry';
           else mode = 'chute';
         }
 
-        gAscent.visible  = (mode === 'ascent');
-        gRedock.visible  = (mode === 'redock');
-        gReentry.visible = (mode === 'reentry');
-        gChute.visible   = (mode === 'chute');
-        starField.visible = (mode !== 'chute');
+        gAscent.visible   = (mode === 'ascent');
+        gRedock.visible   = (mode === 'redock' || mode === 'tei');
+        gTransfer.visible = (mode === 'transfer');
+        gReentry.visible  = (mode === 'reentry');
+        gChute.visible    = (mode === 'chute');
+        starField.visible = (mode !== 'chute' && mode !== 'transfer');
 
         let fade = 0;
         if (state.cameraMode === 'auto') {
           if (t < 0.65) fade = 1.0 - smootherstep(t / 0.65);
-          else if (t > T_REDOCK - 0.35 && t < T_REDOCK + 0.35) fade = 1.0 - Math.abs(t - T_REDOCK) / 0.35;
-          else if (t > T_REENTRY - 0.35 && t < T_REENTRY + 0.35) fade = 1.0 - Math.abs(t - T_REENTRY) / 0.35;
-          else if (t > T_CHUTE - 0.35 && t < T_CHUTE + 0.35) fade = 1.0 - Math.abs(t - T_CHUTE) / 0.35;
+          else if (Math.abs(t - T_REDOCK) < 0.30) fade = 1.0 - Math.abs(t - T_REDOCK) / 0.30;
+          else if (Math.abs(t - T_TRANSFER) < 0.30) fade = 1.0 - Math.abs(t - T_TRANSFER) / 0.30;
+          else if (Math.abs(t - T_TEI) < 0.30) fade = 1.0 - Math.abs(t - T_TEI) / 0.30;
+          else if (Math.abs(t - T_REENTRY) < 0.30) fade = 1.0 - Math.abs(t - T_REENTRY) / 0.30;
+          else if (Math.abs(t - T_CHUTE) < 0.30) fade = 1.0 - Math.abs(t - T_CHUTE) / 0.30;
           else if (t > DURATION - 1.1) fade = smootherstep((t - (DURATION - 1.1)) / 1.1);
         }
         elCutFader.style.opacity = fade.toFixed(3);
@@ -1322,32 +1423,51 @@
           elPhase.textContent = 'LUNAR LIFTOFF';
           elVel.textContent = `${(u * 1.72).toFixed(2)} km/s`;
         } else if (mode === 'redock') {
-          const lt = THREE.MathUtils.clamp(t - T_REDOCK, 0, T_REENTRY - T_REDOCK);
-          const dur = T_REENTRY - T_REDOCK;
+          const lt = THREE.MathUtils.clamp(t - T_REDOCK, 0, T_TRANSFER - T_REDOCK);
+          const dur = T_TRANSFER - T_REDOCK;
           redockMoon.rotation.y = 1.4 + lt * 0.004;
-          // 0-4.2s: Lanyue docks 2nd time with Mengzhou; 4.2-6.2s: transfer; 6.2-9.4s: Mengzhou fires TEI departing Moon!
-          let gap = 0, tei = 0, mzShift = 0;
-          if (lt < 4.0) {
-            gap = THREE.MathUtils.lerp(14.0, 0.0, smootherstep(lt / 4.0));
-          } else if (lt < 6.0) {
-            gap = 0.0;
-          } else {
-            const u = smootherstep((lt - 6.0) / (dur - 6.0));
-            tei = Math.sin(Math.min(1, u * 1.4) * Math.PI);
-            mzShift = u * 26.0;
-            gap = mzShift;
-          }
-          rdLanyue.position.set(-1.66 - (lt < 4.0 ? gap * 0.45 : 0), 0, 0);
-          rdMengzhou.position.set(1.84 + (lt < 4.0 ? gap * 0.55 : mzShift), 0, 0);
-          teiPlume.material.opacity = tei * 0.9;
-          sfxInt = tei * 0.65; sfxFreq = 420;
+          const gap = lt < 4.2 ? THREE.MathUtils.lerp(13.5, 0.0, smootherstep(lt / 4.2)) : 0.0;
+          rdLanyue.position.set(-1.66 - gap * 0.45, 0, 0);
+          rdMengzhou.position.set(1.84 + gap * 0.55, 0, 0);
+          teiPlume.material.opacity = 0.0;
+          sfxInt = 0.15; sfxFreq = 260;
 
           const p = smootherstep(lt / dur);
           camera.fov = 32;
-          camera.position.set(THREE.MathUtils.lerp(6, 18, p), 5.5 + p * 3.0, THREE.MathUtils.lerp(18, 28, p));
-          camera.lookAt(THREE.MathUtils.lerp(0, rdMengzhou.position.x * 0.65, p), -0.8, 0);
-          elPhase.textContent = lt < 6.0 ? '2ND ORBIT DOCKING' : 'TRANS-EARTH BURN';
-          elVel.textContent = lt < 6.0 ? '1.62 km/s' : `${(1.62 + tei * 1.15).toFixed(2)} km/s`;
+          camera.position.set(THREE.MathUtils.lerp(8, 2.5, p), 4.8 - p * 1.5, THREE.MathUtils.lerp(19, 13.5, p));
+          camera.lookAt(0, -0.4, 0);
+          elPhase.textContent = '2ND ORBIT DOCKING';
+          elVel.textContent = '1.62 km/s';
+        } else if (mode === 'transfer') {
+          const lt = THREE.MathUtils.clamp(t - T_TRANSFER, 0, T_TEI - T_TRANSFER);
+          const p = smootherstep(lt / (T_TEI - T_TRANSFER));
+          // 2 astronauts float smoothly through docking tunnel carrying lunar sample canister into Mengzhou!
+          tfAstro1.position.set(THREE.MathUtils.lerp(-2.8, 2.4, p), Math.sin(t * 2.1) * 0.08, 0.15);
+          tfAstro2.position.set(THREE.MathUtils.lerp(-5.2, -0.4, p), -0.15 + Math.cos(t * 1.8) * 0.08, -0.25);
+          tfAstro3.position.y = -0.85 + Math.sin(t * 1.6) * 0.05;
+          sfxInt = 0.12; sfxFreq = 220;
+
+          camera.fov = 44;
+          camera.position.set(THREE.MathUtils.lerp(2.6, 3.8, p), 0.35, THREE.MathUtils.lerp(1.35, 1.05, p));
+          camera.lookAt(THREE.MathUtils.lerp(-1.2, 2.6, p), 0.05, 0);
+          elPhase.textContent = 'CREW & SAMPLE TRANSFER';
+          elVel.textContent = '0.00 m/s';
+        } else if (mode === 'tei') {
+          const lt = THREE.MathUtils.clamp(t - T_TEI, 0, T_REENTRY - T_TEI);
+          const u = smootherstep(lt / (T_REENTRY - T_TEI));
+          redockMoon.rotation.y = 1.44 + lt * 0.005;
+          const tei = Math.sin(Math.min(1, u * 1.35) * Math.PI);
+          const mzShift = u * 26.0;
+          rdLanyue.position.set(-1.66, 0, 0);
+          rdMengzhou.position.set(1.84 + mzShift, 0, 0);
+          teiPlume.material.opacity = tei * 0.92;
+          sfxInt = tei * 0.72; sfxFreq = 440;
+
+          camera.fov = 32;
+          camera.position.set(THREE.MathUtils.lerp(10, 22, u), 5.5 + u * 3.0, THREE.MathUtils.lerp(22, 30, u));
+          camera.lookAt(mzShift * 0.65, -0.6, 0);
+          elPhase.textContent = 'TRANS-EARTH BURN';
+          elVel.textContent = `${(1.62 + tei * 1.18).toFixed(2)} km/s`;
         } else if (mode === 'reentry') {
           const lt = THREE.MathUtils.clamp(t - T_REENTRY, 0, T_CHUTE - T_REENTRY);
           const p = smootherstep(lt / (T_CHUTE - T_REENTRY));
@@ -1380,22 +1500,30 @@
 
         // Captions
         let op = 0;
-        if (t > 1.2 && t < 8.8) {
-          op = Math.sin(((t - 1.2) / 7.6) * Math.PI);
-          elBeatTag.textContent = 'LUNAR LIFTOFF // ASCENT TO ORBIT';
-          elBeatText.textContent = '月面点火起飞 · 重返环月轨道';
-        } else if (t > 11.0 && t < 18.5) {
-          op = Math.sin(((t - 11.0) / 7.5) * Math.PI);
-          elBeatTag.textContent = 'SECOND LUNAR DOCKING & TEI BURN';
-          elBeatText.textContent = '环月二次对接 · “梦舟”点火启程归途';
-        } else if (t > 20.4 && t < 26.0) {
-          op = Math.sin(((t - 20.4) / 5.6) * Math.PI);
+        if (t > 0.8 && t < T_REDOCK - 0.5) {
+          op = Math.sin(((t - 0.8) / (T_REDOCK - 1.3)) * Math.PI);
+          elBeatTag.textContent = 'LUNAR LIFTOFF // INTACT LANYUE ASCENT';
+          elBeatText.textContent = '“揽月”整舱月面起飞 · 重返环月轨道';
+        } else if (t > T_REDOCK + 0.4 && t < T_TRANSFER - 0.4) {
+          op = Math.sin(((t - (T_REDOCK + 0.4)) / (T_TRANSFER - T_REDOCK - 0.8)) * Math.PI);
+          elBeatTag.textContent = 'SECOND LUNAR ORBIT DOCKING';
+          elBeatText.textContent = '环月轨道二次交会对接 · 精准锁紧';
+        } else if (t > T_TRANSFER + 0.3 && t < T_TEI - 0.3) {
+          op = Math.sin(((t - (T_TRANSFER + 0.3)) / (T_TEI - T_TRANSFER - 0.6)) * Math.PI);
+          elBeatTag.textContent = 'CREW & LUNAR SAMPLE TRANSFER';
+          elBeatText.textContent = '航天员携珍贵月壤样品 · 穿舱转移至“梦舟”返回舱';
+        } else if (t > T_TEI + 0.2 && t < T_REENTRY - 0.3) {
+          op = Math.sin(((t - (T_TEI + 0.2)) / (T_REENTRY - T_TEI - 0.5)) * Math.PI);
+          elBeatTag.textContent = 'TRANS-EARTH INJECTION BURN';
+          elBeatText.textContent = '“梦舟”月地转移点火 · 启程返回地球';
+        } else if (t > T_REENTRY + 0.4 && t < T_CHUTE - 0.4) {
+          op = Math.sin(((t - (T_REENTRY + 0.4)) / (T_CHUTE - T_REENTRY - 0.8)) * Math.PI);
           elBeatTag.textContent = 'EARTH ATMOSPHERIC REENTRY // 11.2 KM/S';
-          elBeatText.textContent = '跳跃式再入大气层 · 穿越烈焰黑障';
-        } else if (t > 27.6 && t < 33.2) {
-          op = Math.sin(((t - 27.6) / 5.6) * Math.PI);
+          elBeatText.textContent = '半弹道跳跃式再入 · 穿越烈焰黑障';
+        } else if (t > T_CHUTE + 0.5 && t < DURATION - 0.6) {
+          op = Math.sin(((t - (T_CHUTE + 0.5)) / (DURATION - T_CHUTE - 1.1)) * Math.PI);
           elBeatTag.textContent = 'CHINA 2030 CREWED LUNAR MISSION COMPLETE';
-          elBeatText.textContent = '主伞绽放 · 中国航天员凯旋回家';
+          elBeatText.textContent = '三主伞与六气囊绽放 · 中国航天员凯旋回家';
         }
         elTitle.style.opacity = op.toFixed(3);
         elScrubber.value = t.toFixed(2);
