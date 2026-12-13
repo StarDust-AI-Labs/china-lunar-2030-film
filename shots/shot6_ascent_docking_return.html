@@ -123,6 +123,32 @@
     .dock-sep { width: 1px; height: 14px; background: rgba(255,255,255,0.16); flex-shrink: 0; }
     #scrubber { width: 110px; accent-color: var(--accent); cursor: pointer; }
     #time-readout { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 66px; text-align: center; }
+  
+
+/* === COMMERCIAL_SUBTITLE_SAFE_ZONE === */
+#film-title-overlay, .film-title-overlay {
+  left: 4.5% !important;
+  right: auto !important;
+  transform: none !important;
+  text-align: left !important;
+  bottom: calc(var(--bar-h, 9vh) + 18px) !important;
+  max-width: min(560px, 76vw) !important;
+  padding: 10px 18px !important;
+  border-left: 2px solid rgba(226, 184, 120, 0.78) !important;
+  background: linear-gradient(90deg, rgba(6, 10, 18, 0.68) 0%, rgba(6, 10, 18, 0.0) 100%) !important;
+  border-radius: 2px !important;
+}
+.film-kicker {
+  font-size: 9.5px !important;
+  letter-spacing: 0.28em !important;
+  margin-bottom: 4px !important;
+}
+.film-heading {
+  font-size: clamp(14px, 1.75vw, 20px) !important;
+  letter-spacing: 0.14em !important;
+}
+/* === COMMERCIAL_SUBTITLE_SAFE_ZONE_END === */
+
   </style>
 </head>
 <body class="cinema-wide hud-hidden">
@@ -165,6 +191,627 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script>
+/* === SHARED_SPACECRAFT_KIT_START === */
+/* ============================================================================
+ * 2030 中国载人登月 — 统一航天器与航天员三维资产库 (SpacecraftKit v1.0)
+ * ----------------------------------------------------------------------------
+ * 依据中国载人航天工程办公室 (CMSA) 官方构型：
+ *   1. 揽月月面着陆器 (Lanyue): 推进舱 + 26t 级登月舱（4×7500N YF-36 变推力引擎、
+ *      4 条着陆腿含 1 条登月梯、双扇形/圆形太阳翼、探索号月球车挂载位）
+ *   2. 梦舟载人飞船 (Mengzhou): 服务舱 + 返回舱（总长 ~8.8m、3 瓣对接捕获机构、
+ *      双 4 翼太阳电池阵、6 气囊着陆缓冲系统）
+ *   3. 望宇登月服航天员 (Wangyu): 含双臂、手部、采样杆、头盔面窗、生命保障背包与月面靴
+ * ============================================================================ */
+(function (global) {
+  'use strict';
+
+  function makeMarkingCanvas(THREE, title, subtitle, opts) {
+    opts = opts || {};
+    const w = opts.width || 1024;
+    const h = opts.height || 512;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = opts.bg || '#e8ecf2';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle thermal-blanket panel seams
+    ctx.strokeStyle = 'rgba(70,84,105,0.22)';
+    ctx.lineWidth = 2;
+    for (let x = 0; x < w; x += 128) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+    }
+    for (let y = 0; y < h; y += 128) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+
+    // CMSA red & aerospace blue accent stripes
+    ctx.fillStyle = '#c82027';
+    ctx.fillRect(0, h * 0.16, w, 12);
+    ctx.fillStyle = '#1b4f9c';
+    ctx.fillRect(0, h * 0.16 + 18, w, 8);
+
+    // Stencil markings on both sides of cylinder wrap
+    const drawSide = (cx) => {
+      // Miniature Five-Star Red Flag emblem
+      ctx.fillStyle = '#d62323';
+      ctx.fillRect(cx - 56, h * 0.28, 112, 74);
+      ctx.fillStyle = '#ffd73b';
+      ctx.beginPath();
+      ctx.arc(cx - 34, h * 0.28 + 24, 11, 0, Math.PI * 2);
+      ctx.fill();
+      for (let i = 0; i < 4; i++) {
+        const a = -0.5 + i * 0.38;
+        ctx.beginPath();
+        ctx.arc(cx - 10 + Math.cos(a) * 14, h * 0.28 + 24 + Math.sin(a) * 18, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = '#142033';
+      ctx.font = 'bold 42px -apple-system, "PingFang SC", "Noto Sans SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(title || '中国航天 · CMSA', cx, h * 0.57);
+
+      ctx.fillStyle = '#2d405e';
+      ctx.font = '600 28px -apple-system, "PingFang SC", "Noto Sans SC", sans-serif';
+      ctx.fillText(subtitle || '中国载人航天', cx, h * 0.67);
+    };
+
+    drawSide(w * 0.25);
+    drawSide(w * 0.75);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
+  function makeGoldFoilMaterial(THREE) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#c8963e';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 650; i++) {
+      const x = (i * 73) % 256;
+      const y = (i * 137) % 256;
+      const s = 6 + (i % 14);
+      const shade = 155 + ((i * 29) % 85);
+      ctx.fillStyle = `rgba(${shade}, ${Math.floor(shade * 0.72)}, ${Math.floor(shade * 0.24)}, 0.42)`;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + s, y + ((i % 7) - 3));
+      ctx.lineTo(x + s * 0.4, y + s);
+      ctx.closePath();
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(3, 2);
+    tex.encoding = THREE.sRGBEncoding;
+    return new THREE.MeshStandardMaterial({
+      map: tex,
+      color: 0xf4c45c,
+      metalness: 0.84,
+      roughness: 0.30
+    });
+  }
+
+  function makeSolarCellMaterial(THREE) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#0d1b36';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = 'rgba(130, 185, 255, 0.32)';
+    ctx.lineWidth = 2;
+    for (let x = 0; x <= 256; x += 32) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 256); ctx.stroke();
+    }
+    for (let y = 0; y <= 256; y += 16) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return new THREE.MeshStandardMaterial({
+      map: tex,
+      color: 0x1e3f78,
+      metalness: 0.62,
+      roughness: 0.24,
+      side: THREE.DoubleSide
+    });
+  }
+
+  /**
+   * 统一构建“揽月”月面着陆器 (CMSA 官方构型：推进舱 + 登月舱)
+   * 局部坐标系：
+   *   - y = 0: 登月舱底部 4×7500N 发动机喷口参考平面（若展开着陆腿，脚垫位于 y ≈ -1.65）
+   *   - 推进舱位于登月舱下方 (y = -2.90 ~ -0.35)，可在动力下降中段独立分离！
+   *   - 登月舱顶部对接环位于 y ≈ +4.45
+   */
+  function createLanyue(THREE, opts) {
+    opts = opts || {};
+    const includePropulsion = opts.includePropulsion !== false;
+    const legsDeployed = !!opts.legsDeployed;
+    const solarDeployed = opts.solarDeployed !== false;
+    const includeRover = opts.includeRover !== false;
+
+    const root = new THREE.Group();
+    const goldMat = makeGoldFoilMaterial(THREE);
+    const whiteTex = makeMarkingCanvas(THREE, '中国航天 · CMSA', '揽月 · LANYUE');
+    const whiteHullMat = new THREE.MeshStandardMaterial({ map: whiteTex, roughness: 0.36, metalness: 0.14 });
+    const plainWhiteMat = new THREE.MeshStandardMaterial({ color: 0xe6ebf2, roughness: 0.38, metalness: 0.15 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x262c36, roughness: 0.44, metalness: 0.78 });
+    const titaniumMat = new THREE.MeshStandardMaterial({ color: 0x6f7a8a, roughness: 0.35, metalness: 0.80 });
+    const solarMat = makeSolarCellMaterial(THREE);
+    const windowMat = new THREE.MeshStandardMaterial({
+      color: 0x101c2d, emissive: 0xffc67a, emissiveIntensity: opts.cabinGlow ? 1.1 : 0.25,
+      roughness: 0.12, metalness: 0.85
+    });
+    const dockLedMat = new THREE.MeshBasicMaterial({ color: 0xffb84d });
+
+    // 1. 登月舱 (Lunar Lander — lands & lifts off intact with 4 legs + 4×7500N engines)
+    const landerGroup = new THREE.Group();
+    root.add(landerGroup);
+
+    // Lower octagonal gold-foil propulsion/equipment bay (y = 0.2 ~ 2.0)
+    const lowerBay = new THREE.Mesh(new THREE.CylinderGeometry(1.86, 2.02, 1.80, 8), goldMat);
+    lowerBay.position.y = 1.10;
+    lowerBay.castShadow = true; lowerBay.receiveShadow = true;
+    landerGroup.add(lowerBay);
+
+    // Structural separation ring at y = 0.16
+    const sepRing = new THREE.Mesh(new THREE.CylinderGeometry(1.96, 1.98, 0.16, 32), darkMetalMat);
+    sepRing.position.y = 0.16;
+    landerGroup.add(sepRing);
+
+    // 4 × 7500N YF-36 variable-thrust engine bells (authentic CMSA quad-engine layout)
+    const nozzles = [];
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + Math.PI / 4;
+      const nx = Math.cos(a) * 0.82;
+      const nz = Math.sin(a) * 0.82;
+      const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.36, 0.62, 20, 1, true), darkMetalMat);
+      bell.position.set(nx, -0.20, nz);
+      landerGroup.add(bell);
+      nozzles.push(bell);
+    }
+
+    // Upper pressurized crew cabin (16-sided faceted white hull, y = 2.0 ~ 4.1)
+    const crewCabin = new THREE.Mesh(new THREE.CylinderGeometry(1.48, 1.84, 2.10, 16), whiteHullMat);
+    crewCabin.position.y = 3.05;
+    crewCabin.castShadow = true; crewCabin.receiveShadow = true;
+    landerGroup.add(crewCabin);
+
+    // Twin forward-facing angled viewports + EVA front hatch
+    for (const sx of [-0.46, 0.46]) {
+      const winFrame = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.12), darkMetalMat);
+      winFrame.position.set(sx, 3.35, 1.56);
+      winFrame.rotation.y = sx * 0.35;
+      winFrame.rotation.x = -0.18;
+      landerGroup.add(winFrame);
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.20), windowMat);
+      glass.position.set(0, 0, 0.065);
+      winFrame.add(glass);
+    }
+    const evaHatch = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.92, 0.10), plainWhiteMat);
+    evaHatch.position.set(0, 2.55, 1.68);
+    landerGroup.add(evaHatch);
+
+    // Top dome + docking collar & LED indicator ring (y = 4.10 ~ 4.50)
+    const topCap = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.48, 0.34, 16), plainWhiteMat);
+    topCap.position.y = 4.27;
+    landerGroup.add(topCap);
+
+    const dockCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.74, 0.26, 28), darkMetalMat);
+    dockCollar.position.y = 4.52;
+    landerGroup.add(dockCollar);
+
+    const dockLed = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.032, 10, 32), dockLedMat);
+    dockLed.rotation.x = Math.PI / 2;
+    dockLed.position.y = 4.65;
+    landerGroup.add(dockLed);
+
+    // High-gain Ka-band dish antenna on upper-left shoulder
+    const dishMast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.72, 10), titaniumMat);
+    dishMast.position.set(-1.18, 4.32, -0.35);
+    dishMast.rotation.z = 0.28;
+    landerGroup.add(dishMast);
+    const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.06, 0.18, 20, 1, true), plainWhiteMat);
+    dish.position.set(-1.34, 4.68, -0.35);
+    dish.rotation.set(0.45, 0.2, 0.55);
+    landerGroup.add(dish);
+
+    // Stowed "Tansuo" lunar rover package on rear-left flank
+    let roverPack = null;
+    if (includeRover) {
+      roverPack = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.76, 0.42), goldMat);
+      roverPack.position.set(-1.72, 1.15, -0.58);
+      roverPack.rotation.y = 0.42;
+      landerGroup.add(roverPack);
+    }
+
+    // 4 Splayed Landing Legs (leg 0 includes integrated EVA boarding ladder!)
+    const legPivots = [];
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + Math.PI / 4;
+      const piv = new THREE.Group();
+      piv.position.set(Math.cos(a) * 1.92, 0.58, Math.sin(a) * 1.92);
+      piv.rotation.y = -a + Math.PI / 2;
+
+      const mainStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 2.55, 10), titaniumMat);
+      mainStrut.position.set(0, -1.12, 0.48);
+      mainStrut.rotation.x = 0.42;
+      piv.add(mainStrut);
+
+      const upperBrace = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.45, 8), darkMetalMat);
+      upperBrace.position.set(0, 0.05, 0.56);
+      upperBrace.rotation.x = -0.85;
+      piv.add(upperBrace);
+
+      const footPad = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.50, 0.10, 16), goldMat);
+      footPad.position.set(0, -2.25, 1.02);
+      piv.add(footPad);
+
+      // Integrated EVA ladder on front-right landing leg (i === 0)
+      if (i === 0) {
+        const ladderGroup = new THREE.Group();
+        ladderGroup.position.set(0, -1.05, 0.60);
+        ladderGroup.rotation.x = 0.42;
+        for (const railX of [-0.20, 0.20]) {
+          const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 2.15, 6), plainWhiteMat);
+          rail.position.x = railX;
+          ladderGroup.add(rail);
+        }
+        for (let r = 0; r < 8; r++) {
+          const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.40, 6), plainWhiteMat);
+          rung.rotation.z = Math.PI / 2;
+          rung.position.y = -0.92 + r * 0.26;
+          ladderGroup.add(rung);
+        }
+        piv.add(ladderGroup);
+      }
+
+      piv.rotation.x = legsDeployed ? 0.0 : -0.98;
+      landerGroup.add(piv);
+      legPivots.push(piv);
+    }
+
+    // Twin Circular-Fan Flexible Solar Wings (authentic Lanyue configuration)
+    const solarWings = [];
+    for (const side of [-1, 1]) {
+      const wingRoot = new THREE.Group();
+      wingRoot.position.set(side * 1.72, 2.75, 0);
+      const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.65, 8), titaniumMat);
+      boom.rotation.z = Math.PI / 2;
+      boom.position.x = side * 0.82;
+      wingRoot.add(boom);
+
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(1.42, 24), solarMat);
+      disc.position.x = side * 2.18;
+      disc.rotation.y = 0.12 * side;
+      wingRoot.add(disc);
+
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.028, 8, 28), titaniumMat);
+      rim.position.x = side * 2.18;
+      rim.rotation.y = 0.12 * side;
+      wingRoot.add(rim);
+
+      wingRoot.scale.setScalar(solarDeployed ? 1.0 : 0.01);
+      wingRoot.visible = solarDeployed;
+      landerGroup.add(wingRoot);
+      solarWings.push(wingRoot);
+    }
+
+    // 2. 推进舱 (Propulsion Stage — jettisoned mid-descent!)
+    let propStage = null;
+    if (includePropulsion) {
+      propStage = new THREE.Group();
+      root.add(propStage);
+
+      const propCyl = new THREE.Mesh(new THREE.CylinderGeometry(2.14, 2.24, 2.45, 36), whiteHullMat);
+      propCyl.position.y = -1.45;
+      propCyl.castShadow = true; propCyl.receiveShadow = true;
+      propStage.add(propCyl);
+
+      // 4 recessed propellant tanks visible at bottom skirt
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2;
+        const tk = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 12), goldMat);
+        tk.position.set(Math.cos(a) * 1.12, -2.55, Math.sin(a) * 1.12);
+        propStage.add(tk);
+      }
+
+      // Propulsion stage main engine bell
+      const propBell = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.88, 1.05, 28, 1, true), darkMetalMat);
+      propBell.position.y = -3.12;
+      propStage.add(propBell);
+    }
+
+    root.userData = {
+      landerGroup,
+      propStage,
+      legPivots,
+      solarWings,
+      dockLedMat,
+      nozzles,
+      roverPack,
+      setLegsDeploy(p) {
+        for (const piv of legPivots) piv.rotation.x = THREE.MathUtils.lerp(-0.98, 0.0, p);
+      },
+      setSolarDeploy(p) {
+        const s = Math.max(0.01, p);
+        for (const w of solarWings) {
+          w.visible = p > 0.02;
+          w.scale.set(s, s, s);
+        }
+      }
+    };
+    return root;
+  }
+
+  /**
+   * 统一构建“梦舟”载人飞船 (CMSA 官方构型：服务舱 + 返回舱，总长 ~8.8m)
+   * 局部坐标系：
+   *   - 服务舱：y = -4.35 ~ -0.20 (高 4.15m)
+   *   - 返回舱：y = -0.20 ~ +3.25 (高 3.45m, 底径 4.44m)
+   *   - 顶部异体同构对接机构：y = +3.25 ~ +3.70
+   */
+  function createMengzhou(THREE, opts) {
+    opts = opts || {};
+    const includeService = opts.includeService !== false;
+    const solarDeploy = opts.solarDeploy !== undefined ? opts.solarDeploy : 1.0;
+    const withAirbags = !!opts.withAirbags;
+
+    const root = new THREE.Group();
+    const whiteTex = makeMarkingCanvas(THREE, '中国航天 · CMSA', '梦舟 · MENGZHOU');
+    const whiteHullMat = new THREE.MeshStandardMaterial({ map: whiteTex, roughness: 0.34, metalness: 0.16 });
+    const plainWhiteMat = new THREE.MeshStandardMaterial({ color: 0xe8edf4, roughness: 0.36, metalness: 0.14 });
+    const heatshieldMat = new THREE.MeshStandardMaterial({ color: 0x2a2523, roughness: 0.72, metalness: 0.25 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x232a35, roughness: 0.42, metalness: 0.78 });
+    const radiatorMat = new THREE.MeshStandardMaterial({ color: 0xcfd7e3, roughness: 0.26, metalness: 0.45 });
+    const solarMat = makeSolarCellMaterial(THREE);
+    const windowMat = new THREE.MeshStandardMaterial({
+      color: 0x0e1a2b, emissive: 0xffd08a, emissiveIntensity: opts.cabinGlow ? 1.2 : 0.3,
+      roughness: 0.10, metalness: 0.88
+    });
+    const dockLedMat = new THREE.MeshBasicMaterial({ color: 0xffb84d });
+
+    // 1. 返回舱 (Crewed Reentry Capsule)
+    const capsuleGroup = new THREE.Group();
+    root.add(capsuleGroup);
+
+    const capsuleBody = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 2.22, 3.25, 36), whiteHullMat);
+    capsuleBody.position.y = 1.48;
+    capsuleBody.castShadow = true; capsuleBody.receiveShadow = true;
+    capsuleGroup.add(capsuleBody);
+
+    // Blunted ablative heatshield base
+    const heatshield = new THREE.Mesh(new THREE.SphereGeometry(2.26, 32, 16, 0, Math.PI * 2, Math.PI * 0.72, Math.PI * 0.28), heatshieldMat);
+    heatshield.scale.set(1, 0.42, 1);
+    heatshield.position.y = 0.35;
+    capsuleGroup.add(heatshield);
+
+    // Crew viewports
+    for (let i = 0; i < 3; i++) {
+      const a = (i - 1) * 0.58;
+      const win = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.12, 16), windowMat);
+      win.rotation.x = Math.PI / 2 - 0.35;
+      win.rotation.z = -a;
+      win.position.set(Math.sin(a) * 1.56, 1.78, Math.cos(a) * 1.56);
+      capsuleGroup.add(win);
+    }
+
+    // Active androgynous docking ring + 3 animated capture petals
+    const dockRing = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.90, 0.36, 28), darkMetalMat);
+    dockRing.position.y = 3.28;
+    capsuleGroup.add(dockRing);
+
+    const dockLed = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.032, 10, 32), dockLedMat);
+    dockLed.rotation.x = Math.PI / 2;
+    dockLed.position.y = 3.46;
+    capsuleGroup.add(dockLed);
+
+    const petals = [];
+    for (let i = 0; i < 3; i++) {
+      const a = (i * Math.PI * 2) / 3;
+      const piv = new THREE.Group();
+      piv.position.set(Math.cos(a) * 0.62, 3.45, Math.sin(a) * 0.62);
+      piv.rotation.y = -a + Math.PI / 2;
+      const petal = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, 0.05), plainWhiteMat);
+      petal.position.y = 0.14;
+      petal.rotation.x = -0.35;
+      piv.add(petal);
+      capsuleGroup.add(piv);
+      petals.push(piv);
+    }
+
+    // Optional 6 inflatable landing airbags (for Shot 6 Dongfeng landing!)
+    let airbagGroup = null;
+    if (withAirbags) {
+      airbagGroup = new THREE.Group();
+      const bagMat = new THREE.MeshStandardMaterial({ color: 0xd97b38, roughness: 0.78, metalness: 0.05 });
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI * 2) / 6;
+        const bag = new THREE.Mesh(new THREE.SphereGeometry(0.78, 16, 12), bagMat);
+        bag.scale.set(1.05, 0.68, 1.05);
+        bag.position.set(Math.cos(a) * 1.32, -0.58, Math.sin(a) * 1.32);
+        airbagGroup.add(bag);
+      }
+      capsuleGroup.add(airbagGroup);
+    }
+
+    // 2. 服务舱 (Service Module)
+    let serviceMod = null;
+    const solarWings = [];
+    if (includeService) {
+      serviceMod = new THREE.Group();
+      root.add(serviceMod);
+
+      const smBody = new THREE.Mesh(new THREE.CylinderGeometry(2.12, 2.12, 3.95, 36), whiteHullMat);
+      smBody.position.y = -2.25;
+      smBody.castShadow = true; smBody.receiveShadow = true;
+      serviceMod.add(smBody);
+
+      const smRadiator = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, 1.55, 36), radiatorMat);
+      smRadiator.position.y = -3.15;
+      serviceMod.add(smRadiator);
+
+      // Main orbital maneuvering engine bell
+      const smEngine = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.86, 1.05, 24, 1, true), darkMetalMat);
+      smEngine.position.y = -4.65;
+      serviceMod.add(smEngine);
+
+      // Twin 4-panel solar wings
+      for (const side of [-1, 1]) {
+        const wing = new THREE.Group();
+        wing.position.set(side * 2.15, -2.05, 0);
+        const yoke = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.95, 8), darkMetalMat);
+        yoke.rotation.z = Math.PI / 2;
+        yoke.position.x = side * 0.48;
+        wing.add(yoke);
+
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.55, 0.04), solarMat);
+        panel.position.x = side * 3.72;
+        wing.add(panel);
+
+        wing.scale.x = Math.max(0.02, solarDeploy);
+        wing.visible = solarDeploy > 0.02;
+        serviceMod.add(wing);
+        solarWings.push(wing);
+      }
+    }
+
+    root.userData = {
+      capsuleGroup,
+      serviceMod,
+      solarWings,
+      petals,
+      dockLedMat,
+      airbagGroup,
+      setSolarDeploy(p) {
+        const s = Math.max(0.02, p);
+        for (const w of solarWings) {
+          w.visible = p > 0.02;
+          w.scale.x = s;
+        }
+      },
+      setPetalsClamp(p) {
+        for (const piv of petals) piv.children[0].rotation.x = THREE.MathUtils.lerp(-0.38, 0.12, p);
+      }
+    };
+    return root;
+  }
+
+  /**
+   * 统一构建“望宇”登月服航天员 (含双臂、手部、采样杆、头盔、生命保障背包与月面靴)
+   * 脚底位于 y = 0，总身高约 1.85m
+   */
+  function createWangyuAstronaut(THREE, opts) {
+    opts = opts || {};
+    const group = new THREE.Group();
+    const suitMat = new THREE.MeshStandardMaterial({ color: 0xf1f4f8, roughness: 0.62, metalness: 0.08 });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xc82027, roughness: 0.45, metalness: 0.12 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x2b313c, roughness: 0.55, metalness: 0.35 });
+    const visorMat = new THREE.MeshStandardMaterial({ color: 0xf5b841, roughness: 0.08, metalness: 0.95 });
+
+    // Legs & ribbed lunar boots
+    for (const sx of [-0.15, 0.15]) {
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.46, 12), suitMat);
+      thigh.position.set(sx, 0.68, 0);
+      group.add(thigh);
+      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.085, 0.44, 12), suitMat);
+      shin.position.set(sx, 0.28, 0.02);
+      group.add(shin);
+      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.28), darkMat);
+      boot.position.set(sx, 0.06, 0.06);
+      group.add(boot);
+    }
+
+    // Torso with Wangyu red/white heritage accent bands
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.21, 0.58, 16), suitMat);
+    torso.position.y = 1.16;
+    torso.castShadow = true;
+    group.add(torso);
+
+    const chestBand = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.242, 0.06, 16), redMat);
+    chestBand.position.y = 1.28;
+    group.add(chestBand);
+
+    const dcu = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.16, 0.10), darkMat);
+    dcu.position.set(0, 1.18, 0.22);
+    group.add(dcu);
+
+    // PLSS Backpack
+    const plss = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.54, 0.22), suitMat);
+    plss.position.set(0, 1.22, -0.24);
+    plss.castShadow = true;
+    group.add(plss);
+    const plssStripe = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.06, 0.23), redMat);
+    plssStripe.position.set(0, 1.38, -0.24);
+    group.add(plssStripe);
+
+    // Helmet + gold visor
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.20, 18, 16), suitMat);
+    helmet.position.set(0, 1.63, 0.02);
+    group.add(helmet);
+    const visor = new THREE.Mesh(new THREE.SphereGeometry(0.165, 16, 14, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.22, Math.PI * 0.52), visorMat);
+    visor.position.set(0, 1.63, 0.075);
+    group.add(visor);
+
+    // Articulated Arms + Gloves
+    const leftArm = new THREE.Group();
+    leftArm.position.set(-0.27, 1.38, 0);
+    const lUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.064, 0.34, 10), suitMat);
+    lUpper.position.set(-0.04, -0.15, 0.04); lUpper.rotation.z = -0.24; lUpper.rotation.x = -0.35;
+    leftArm.add(lUpper);
+    const lFore = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.055, 0.30, 10), suitMat);
+    lFore.position.set(-0.08, -0.36, 0.18); lFore.rotation.x = -0.82;
+    leftArm.add(lFore);
+    const lGlove = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 10), darkMat);
+    lGlove.position.set(-0.08, -0.46, 0.31);
+    leftArm.add(lGlove);
+    group.add(leftArm);
+
+    const rightArm = new THREE.Group();
+    rightArm.position.set(0.27, 1.38, 0);
+    const rUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.064, 0.34, 10), suitMat);
+    rUpper.position.set(0.05, -0.14, 0.06); rUpper.rotation.z = 0.28; rUpper.rotation.x = -0.52;
+    rightArm.add(rUpper);
+    const rFore = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.055, 0.30, 10), suitMat);
+    rFore.position.set(0.11, -0.28, 0.25); rFore.rotation.x = -1.12;
+    rightArm.add(rFore);
+    const rGlove = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 10), darkMat);
+    rGlove.position.set(0.12, -0.32, 0.40);
+    rightArm.add(rGlove);
+    group.add(rightArm);
+
+    // Optional geological sampling tool in right hand
+    if (opts.withSampler) {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.15, 8), darkMat);
+      rod.position.set(0.12, -0.58, 0.44);
+      rod.rotation.x = 0.18;
+      rightArm.add(rod);
+    }
+
+    group.userData = { leftArm, rightArm };
+    return group;
+  }
+
+  global.SpacecraftKit = {
+    makeMarkingCanvas,
+    makeGoldFoilMaterial,
+    makeSolarCellMaterial,
+    createLanyue,
+    createMengzhou,
+    createWangyuAstronaut
+  };
+})(window);
+
+/* === SHARED_SPACECRAFT_KIT_END === */
+</script>
   <script>
     (function () {
       'use strict';
@@ -306,22 +953,44 @@
       const flagPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.86), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(flagC), side: THREE.DoubleSide }));
       flagPlane.position.set(6.05, 2.0, 4.2); gAscent.add(flagPlane);
 
-      // Lanyue Ascent Vehicle (blasts off vertically from lunar surface!)
+      // Surface items left behind on the Moon: Tansuo rover & lunar science instrument package
+      const leftRover = new THREE.Group();
+      leftRover.position.set(-5.8, 0, 5.4); leftRover.rotation.y = 0.55;
+      const lrCh = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.34, 2.35), goldFoilMat);
+      lrCh.position.y = 0.62; leftRover.add(lrCh);
+      const lrMast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.25, 8), whiteHullMat);
+      lrMast.position.set(0, 1.25, 0.72); leftRover.add(lrMast);
+      [[-0.95, 0.85], [0.95, 0.85], [-0.95, -0.85], [0.95, -0.85]].forEach(([wx, wz]) => {
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14), darkMetalMat);
+        w.rotation.z = Math.PI / 2; w.position.set(wx, 0.34, wz); leftRover.add(w);
+      });
+      gAscent.add(leftRover);
+
+      const sciPkg = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.55, 0.85), goldFoilMat);
+      sciPkg.position.set(3.4, 0.28, -3.6); gAscent.add(sciPkg);
+
+      // Authentic CMSA Intact Lanyue Lunar Lander (lifts off whole with 4 legs + 4x7500N engines!)
       const ascentCraft = new THREE.Group();
       gAscent.add(ascentCraft);
-      const aBase = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.25, 2.1, 8), goldFoilMat);
-      aBase.position.y = 3.2; ascentCraft.add(aBase);
-      const aCab = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 2.0, 2.7, 16), whiteHullMat);
-      aCab.position.y = 5.55; ascentCraft.add(aCab);
-      const aRed = new THREE.Mesh(new THREE.CylinderGeometry(1.88, 1.92, 0.22, 20), redBandMat);
-      aRed.position.y = 6.1; ascentCraft.add(aRed);
-      const aBell = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.88, 1.1, 20, 1, true), darkMetalMat);
-      aBell.position.y = 1.8; ascentCraft.add(aBell);
+      const ascLanyue = window.SpacecraftKit.createLanyue(THREE, {
+        includePropulsion: false,
+        legsDeployed: true,
+        solarDeployed: true,
+        includeRover: false,
+        cabinGlow: true
+      });
+      ascLanyue.position.y = 1.65;
+      ascentCraft.add(ascLanyue);
 
       const ascentPlumeMat = new THREE.MeshBasicMaterial({ color: 0xffd58a, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-      const apGeo = new THREE.ConeGeometry(2.2, 16, 24, 1, true); apGeo.translate(0, -8, 0); apGeo.rotateX(Math.PI);
-      const ascentPlume = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 2.2, 15, 24, 1, true), ascentPlumeMat);
-      ascentPlume.position.y = -6.0; ascentCraft.add(ascentPlume);
+      const ascentPlume = new THREE.Group();
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2 + Math.PI / 4;
+        const pm = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.95, 13.5, 16, 1, true), ascentPlumeMat);
+        pm.position.set(Math.cos(a) * 0.82, -5.5, Math.sin(a) * 0.82);
+        ascentPlume.add(pm);
+      }
+      ascentCraft.add(ascentPlume);
       const ascentFlash = new THREE.PointLight(0xffcf82, 0.0, 90);
       ascentFlash.position.y = 1.0; ascentCraft.add(ascentFlash);
 
@@ -370,29 +1039,24 @@
       redockMoon.position.set(0, -1875, -160); redockMoon.rotation.set(0.3, 1.4, -0.15);
       gRedock.add(redockMoon);
 
-      // Lanyue & Mengzhou in Act 2
+      // Unified CMSA Lanyue (lander intact, no prop stage) & Mengzhou in Act 2
       const rdLanyue = new THREE.Group();
       const rdl = new THREE.Group(); rdl.rotation.z = -Math.PI / 2; rdLanyue.add(rdl);
-      rdl.add(new THREE.Mesh(new THREE.CylinderGeometry(1.78, 1.98, 2.65, 8), goldFoilMat));
-      const rdlCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 1.12, 0.9, 24), darkMetalMat);
-      rdlCollar.position.y = 1.65; rdl.add(rdlCollar);
+      const rdLyModel = window.SpacecraftKit.createLanyue(THREE, { includePropulsion: false, legsDeployed: true, solarDeployed: true, includeRover: false, cabinGlow: true });
+      rdLyModel.position.y = -3.00;
+      rdl.add(rdLyModel);
       gRedock.add(rdLanyue);
 
       const rdMengzhou = new THREE.Group();
       const rdm = new THREE.Group(); rdm.rotation.z = Math.PI / 2; rdMengzhou.add(rdm);
-      const rdmServ = new THREE.Mesh(new THREE.CylinderGeometry(2.12, 2.12, 3.6, 32), whiteHullMat);
-      rdmServ.position.y = -3.4; rdm.add(rdmServ);
-      const rdmCap = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 2.15, 2.85, 32), whiteHullMat);
-      rdmCap.position.y = -0.15; rdm.add(rdmCap);
-      [-1, 1].forEach(s => {
-        const w = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.08, 1.95), solarMat);
-        w.position.set(s * 5.6, -3.5, 0); rdm.add(w);
-      });
+      const rdMzModel = window.SpacecraftKit.createMengzhou(THREE, { includeService: true, solarDeploy: 1.0, cabinGlow: true });
+      rdMzModel.position.y = -1.62;
+      rdm.add(rdMzModel);
       const teiPlume = new THREE.Mesh(
         new THREE.CylinderGeometry(0.55, 2.4, 16, 24, 1, true),
         new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
       );
-      teiPlume.position.y = -13.2; rdm.add(teiPlume);
+      teiPlume.position.y = -13.6; rdm.add(teiPlume);
       gRedock.add(rdMengzhou);
 
       // =========================================================================
@@ -431,15 +1095,15 @@
       const rcShield = new THREE.Mesh(new THREE.SphereGeometry(2.38, 36, 18, 0, Math.PI*2, Math.PI*0.72, Math.PI*0.28), new THREE.MeshBasicMaterial({ color: 0xffb347 }));
       rcShield.position.y = 1.2; rcBody.add(rcShield);
 
-      // Sculpted hypersonic plasma sheath & glowing ion wake shader
+      // Volumetric Multi-Octave FBM Hypersonic Plasma Sheath & Spark Wake
       const plasmaUniforms = { uTime: { value: 0 } };
       const plasmaMat = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
         uniforms: plasmaUniforms,
         vertexShader: `
-          varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+          varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying vec3 vLocal;
           void main() {
-            vUv = uv;
+            vUv = uv; vLocal = position;
             vec4 wp = modelMatrix * vec4(position, 1.0);
             vN = normalize(mat3(modelMatrix) * normal);
             vV = normalize(cameraPosition - wp.xyz);
@@ -447,22 +1111,67 @@
           }
         `,
         fragmentShader: `
-          uniform float uTime; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+          uniform float uTime;
+          varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying vec3 vLocal;
+          float hash(vec3 p) {
+            p = fract(p * 0.3183099 + 0.1);
+            p *= 17.0;
+            return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+          }
+          float noise3(vec3 x) {
+            vec3 i = floor(x), f = fract(x);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(mix(hash(i+vec3(0,0,0)), hash(i+vec3(1,0,0)), f.x),
+                  mix(hash(i+vec3(0,1,0)), hash(i+vec3(1,1,0)), f.x), f.y),
+              mix(mix(hash(i+vec3(0,0,1)), hash(i+vec3(1,0,1)), f.x),
+                  mix(hash(i+vec3(0,1,1)), hash(i+vec3(1,1,1)), f.x), f.y), f.z);
+          }
+          float fbm3(vec3 p) {
+            float v = 0.0, a = 0.52;
+            for (int i = 0; i < 4; i++) {
+              v += a * noise3(p);
+              p = p * 2.15 + vec3(0.0, -uTime * 1.4, 0.0);
+              a *= 0.5;
+            }
+            return v;
+          }
           void main() {
-            float along = vUv.y; // 0 = nose bow shock, 1 = trailing wake
-            float edge = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 0.65);
-            float turb = 0.72 + 0.28 * sin(along * 26.0 - uTime * 42.0 + vUv.x * 18.0);
-            float fade = smoothstep(0.0, 0.08, along) * pow(1.0 - along, 1.35);
-            vec3 col = mix(vec3(1.0, 0.96, 0.84), vec3(1.0, 0.48, 0.12), smoothstep(0.05, 0.42, along));
-            col = mix(col, vec3(0.88, 0.22, 0.52), smoothstep(0.42, 0.92, along));
-            gl_FragColor = vec4(col * 1.12, clamp(fade * (0.38 + 0.62 * edge) * turb * 0.74, 0.0, 0.85));
+            float along = vUv.y;
+            float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 0.85);
+            vec3 flowP = vec3(vLocal.x * 0.55, vLocal.y * 0.28 - uTime * 9.5, vLocal.z * 0.55);
+            float turb = fbm3(flowP);
+            float shock = exp(-along * 7.5) * 1.35;
+            float fade = smoothstep(0.0, 0.05, along) * pow(1.0 - along, 1.25);
+            vec3 col = mix(vec3(1.0, 0.98, 0.90), vec3(1.0, 0.54, 0.14), smoothstep(0.04, 0.36, along));
+            col = mix(col, vec3(0.92, 0.24, 0.42), smoothstep(0.36, 0.88, along));
+            float alpha = (fade * (0.28 + 0.72 * fres) * (0.45 + 0.85 * turb) + shock * 0.55) * 0.86;
+            gl_FragColor = vec4(col * (1.25 + shock * 0.6), clamp(alpha, 0.0, 0.95));
           }
         `
       });
-      const plasmaGeo = new THREE.CylinderGeometry(4.2, 2.55, 22, 32, 24, true);
-      plasmaGeo.translate(0, 9.2, 0);
+      const plasmaGeo = new THREE.CylinderGeometry(4.6, 2.55, 24, 36, 28, true);
+      plasmaGeo.translate(0, 9.8, 0);
       rcBody.add(new THREE.Mesh(plasmaGeo, plasmaMat));
-      const plasmaGlow = new THREE.PointLight(0xff7a2e, 1.6, 40);
+
+      // Glowing ablative spark stream trailing behind the heatshield
+      const sparkCount = 160;
+      const sparkPos = new Float32Array(sparkCount * 3);
+      for (let i = 0; i < sparkCount; i++) {
+        const a = (i * 2.39996) % (Math.PI * 2);
+        const r = 1.8 + (i % 11) * 0.28;
+        sparkPos[i * 3] = Math.cos(a) * r;
+        sparkPos[i * 3 + 1] = 1.0 + (i / sparkCount) * 26.0;
+        sparkPos[i * 3 + 2] = Math.sin(a) * r;
+      }
+      const sparkGeo = new THREE.BufferGeometry();
+      sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+      const sparkPts = new THREE.Points(sparkGeo, new THREE.PointsMaterial({
+        color: 0xffc266, size: 0.24, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false
+      }));
+      rcBody.add(sparkPts);
+
+      const plasmaGlow = new THREE.PointLight(0xff7a2e, 2.2, 48);
       plasmaGlow.position.set(0, -1.2, 0); rcBody.add(plasmaGlow);
 
       // =========================================================================
@@ -487,15 +1196,44 @@
       });
       gChute.add(new THREE.Mesh(new THREE.SphereGeometry(5000, 32, 24), skyMat));
 
-      const steppe = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ color: 0x6c573c, roughness: 0.95 }));
+      // Procedural Dongfeng Gobi/Steppe Rolling Terrain + Distant Mountain Ridges
+      const gobiCan = document.createElement('canvas'); gobiCan.width = 512; gobiCan.height = 512;
+      const gg = gobiCan.getContext('2d');
+      gg.fillStyle = '#7e6547'; gg.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 4200; i++) {
+        const x = (i * 97) % 512, y = (i * 193) % 512, r = 2 + (i % 10);
+        gg.fillStyle = (i % 3 === 0) ? 'rgba(92,76,52,0.38)' : (i % 3 === 1 ? 'rgba(154,126,90,0.32)' : 'rgba(66,78,52,0.22)');
+        gg.beginPath(); gg.arc(x, y, r, 0, Math.PI * 2); gg.fill();
+      }
+      const gobiTex = new THREE.CanvasTexture(gobiCan);
+      gobiTex.wrapS = gobiTex.wrapT = THREE.RepeatWrapping;
+      gobiTex.repeat.set(36, 36);
+      gobiTex.encoding = THREE.sRGBEncoding;
+
+      const steppeGeo = new THREE.PlaneGeometry(4200, 4200, 96, 96);
+      const spAttr = steppeGeo.attributes.position;
+      for (let i = 0; i < spAttr.count; i++) {
+        const vx = spAttr.getX(i), vy = spAttr.getY(i);
+        const dist = Math.hypot(vx, vy);
+        const dunes = Math.sin(vx * 0.012) * Math.cos(vy * 0.011) * 4.5 + Math.sin(vx * 0.035 + vy * 0.028) * 1.4;
+        const rimMtn = Math.max(0, (dist - 650) / 1400) * (58 + 38 * Math.sin(Math.atan2(vy, vx) * 7.0));
+        spAttr.setZ(i, dunes + rimMtn);
+      }
+      steppeGeo.computeVertexNormals();
+      const steppe = new THREE.Mesh(steppeGeo, new THREE.MeshStandardMaterial({ map: gobiTex, roughness: 0.94, metalness: 0.02 }));
       steppe.rotation.x = -Math.PI / 2; steppe.position.y = -48;
       gChute.add(steppe);
 
-      // Mengzhou Return Capsule hanging under 3 giant red-and-white striped parachutes
+      // Unified Mengzhou Return Capsule with 6 inflated landing airbags under 3 red-white main parachutes!
       const chuteStack = new THREE.Group();
       gChute.add(chuteStack);
 
-      const chCap = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 2.2, 2.85, 36), scorchedMat);
+      const chCap = window.SpacecraftKit.createMengzhou(THREE, {
+        includeService: false,
+        withAirbags: true,
+        cabinGlow: false
+      });
+      chCap.position.y = -1.45;
       chuteStack.add(chCap);
 
       // Striped red-and-white parachute canopy texture

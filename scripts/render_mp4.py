@@ -1,29 +1,30 @@
 #!/usr/bin/env python3
 """
-2030 中国载人登月 3D 交互短片 —— 离线逐帧渲染导出 MP4 脚本（Playwright + FFmpeg）
+2030 中国载人登月 3D 交互短片 —— 商业级离线逐帧渲染与音画合成导出 MP4 脚本（Playwright + FFmpeg）
 
 功能：
   - 内置本地临时 HTTP 服务器，无需手动起服务
   - 自动拦截 Three.js CDN 请求并优先使用仓库内置 vendor/three.r128.min.js，完全离线稳定运行
   - 通过无头 Chromium 精确控制 Three.js 场景时间步进（完全不掉帧、不吃实时显卡）
-  - 实时通过管道将无损 PNG 帧送入 FFmpeg 编码为 H.264 MP4（不产生海量临时图片）
-  - 支持单镜导出，或自动按任务时序渲染全部 7 幕并无缝拼接为 212 秒完整成片
+  - 内置商业级离线多轨音效合成器（48kHz 立体声 WAV → AAC 192kbps 自动混流），同步火箭点火轰鸣、
+    级间分离脉冲、环月对接金属锁紧音、月面下降变推力与触月静默、再入黑障气流与凯旋和弦
+  - 内置常用画幅预设：--preset-aspect imax (1920x804) / 16:9 (1920x1080) / 4k-imax / 4k-16:9
+  - 支持单镜导出，或按任务时序自动渲染全部 7 幕并无缝拼接为 201 秒完整带音轨成片
 
 依赖安装：
-  pip install playwright
+  pip install playwright numpy
   playwright install chromium
   # 并确保系统已安装 ffmpeg（macOS: brew install ffmpeg / Ubuntu: sudo apt install ffmpeg）
 
 常用示例：
-  # 导出 212 秒全任务 7 幕完整成片（默认 1920x804 IMAX 2.39:1, 30fps）
+  # 导出 201 秒全任务 7 幕完整成片（默认 IMAX 2.39:1 1920x804, 30fps, 含同步立体声音轨）
   python3 scripts/render_mp4.py
 
   # 导出 16:9 1080p 60fps 高帧率完整成片
-  python3 scripts/render_mp4.py --width 1920 --height 1080 --fps 60
+  python3 scripts/render_mp4.py --preset-aspect 16:9 --fps 60
 
-  # 仅导出单个镜头（如镜头 1 或镜头 4）
-  python3 scripts/render_mp4.py --shot shot1
-  python3 scripts/render_mp4.py --shot shot4 --fps 60
+  # 导出单个镜头（如深夜载人发射 shot3 或动力登月 shot5）
+  python3 scripts/render_mp4.py --shot shot3 --preset-aspect 16:9
 
   # 快速冒烟测试（仅渲染镜头 1 前 2 秒）
   python3 scripts/render_mp4.py --shot shot1 --duration 2.0 --fps 15
@@ -35,28 +36,37 @@ import http.server
 import math
 import shutil
 import socketserver
+import struct
 import subprocess
 import sys
 import threading
 import time
+import wave
 from pathlib import Path
 from typing import List, Optional, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_LOCAL_THREE = REPO_ROOT / "vendor" / "three.r128.min.js"
 
-# 全部 7 幕镜头定义：(ID, 相对路径, 标准时长秒, 标题)
+# 全部 7 幕镜头定义：(ID, 相对路径, 标准时长秒, 标题) — 总时长 201.0 秒
 SHOTS: List[Tuple[str, str, float, str]] = [
-    ("shot1",   "shots/shot1_cz10_launch.html",         33.0, "ACT 01 · 首次发射 · 揽月着陆器出征"),
-    ("shot1_5", "shots/shot1_5_tli_separation.html",    24.0, "ACT 02 · 地月转移 · 船箭分离奔月"),
-    ("shot2",   "shots/shot2_lanyue_lunar_orbit.html",  28.0, "ACT 03 · 38万公里 · 环月近月制动"),
-    ("shot3",   "shots/shot3_mengzhou_launch.html",     33.0, "ACT 04 · 二次发射 · 梦舟载人出征"),
-    ("shot4",   "shots/shot4_lunar_orbit_docking.html", 28.0, "ACT 05 · 环月交会对接 · 航天员转移"),
-    ("shot5",   "shots/shot5_lunar_descent_landing.html", 32.0, "ACT 06 · 动力下降 · 月面软着陆与红旗"),
-    ("shot6",   "shots/shot6_ascent_docking_return.html", 34.0, "ACT 07 · 月面起飞 · 二次对接 · 凯旋返回地球"),
+    ("shot1",   "shots/shot1_cz10_launch.html",          33.0, "ACT 01 · 首次发射 · 揽月着陆器出征"),
+    ("shot1_5", "shots/shot1_5_tli_separation.html",     24.0, "ACT 02 · 地月转移 · 船箭分离奔月"),
+    ("shot2",   "shots/shot2_lanyue_lunar_orbit.html",   28.0, "ACT 03 · 38万公里 · 环月近月制动"),
+    ("shot3",   "shots/shot3_mengzhou_launch.html",      22.0, "ACT 04 · 深夜二次发射 · 梦舟载人出征"),
+    ("shot4",   "shots/shot4_lunar_orbit_docking.html",  28.0, "ACT 05 · 环月交会对接 · 航天员转移"),
+    ("shot5",   "shots/shot5_lunar_descent_landing.html",32.0, "ACT 06 · 动力下降 · 月面软着陆与红旗"),
+    ("shot6",   "shots/shot6_ascent_docking_return.html",34.0, "ACT 07 · 月面起飞 · 二次对接 · 凯旋返回地球"),
 ]
 
 SHOT_MAP = {s[0]: s for s in SHOTS}
+
+ASPECT_PRESETS = {
+    "imax":    (1920, 804),
+    "16:9":    (1920, 1080),
+    "4k-imax": (3840, 1608),
+    "4k-16:9": (3840, 2160),
+}
 
 
 class QuietHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
@@ -85,6 +95,123 @@ def ensure_dependencies():
         sys.exit(1)
 
 
+def synthesize_shot_audio_wav(shot_id: str, duration: float, out_wav: Path, sr: int = 48000):
+    """
+    离线合成 48kHz 立体声同步电影音轨 WAV（完全确定性，不依赖浏览器音频设备）。
+    按各分镜真实飞行节点编排：低频发射轰鸣、真空级间分离脉冲、环月对接金属锁紧声、
+    月面动力下降变推力、再入黑障气流轰鸣与温暖交响氛围底噪。
+    """
+    n = max(1, int(round(duration * sr)))
+    try:
+        import numpy as np
+        t = np.linspace(0.0, duration, n, endpoint=False, dtype=np.float64)
+        rng = np.random.default_rng(abs(hash(shot_id)) % (2**32))
+        white = rng.standard_normal(n)
+        # Smooth low-pass brown/pink rumble via cumulative/exponential filter approximation
+        rumble = np.convolve(white, np.ones(48) / 48.0, mode="same")
+        mid_noise = np.convolve(white, np.ones(10) / 10.0, mode="same")
+
+        left = np.zeros(n, dtype=np.float64)
+        right = np.zeros(n, dtype=np.float64)
+
+        def add_pad(freqs, amp, t0, t1, fade=1.2):
+            env = np.clip((t - t0) / max(fade, 0.05), 0.0, 1.0) * np.clip((t1 - t) / max(fade, 0.05), 0.0, 1.0)
+            sig = np.zeros(n, dtype=np.float64)
+            for idx, f in enumerate(freqs):
+                sig += np.sin(2.0 * math.pi * f * t + idx * 0.7) / len(freqs)
+            left[:] += sig * env * amp
+            right[:] += sig * env * amp * (0.96 + 0.04 * np.sin(0.5 * t))
+
+        def add_rumble(amp_arr):
+            sub = np.sin(2.0 * math.pi * 46.0 * t) * 0.35 + np.sin(2.0 * math.pi * 72.0 * t) * 0.25
+            left[:] += (rumble * 2.8 + sub + mid_noise * 0.45) * amp_arr
+            right[:] += (np.roll(rumble, 24) * 2.8 + sub + np.roll(mid_noise, 11) * 0.45) * amp_arr
+
+        def add_pulse(t_hit, freq=180.0, decay=0.45, amp=0.45):
+            dt = np.maximum(0.0, t - t_hit)
+            mask = (t >= t_hit) & (t < t_hit + 2.5)
+            sig = np.sin(2.0 * math.pi * freq * dt) * np.exp(-dt / decay) * mask
+            left[:] += sig * amp
+            right[:] += sig * amp
+
+        if shot_id == "shot1":
+            add_pad([65.4, 98.0, 130.8, 196.0], 0.14, 0.0, duration)
+            ign = np.clip((t - 6.2) / 1.5, 0.0, 1.0) * (1.0 - np.clip((t - 25.4) / 1.4, 0.0, 1.0))
+            add_rumble(ign * 0.55)
+            add_pulse(21.6, 120.0, 0.35, 0.38)  # Booster sep
+            add_pulse(23.4, 240.0, 0.28, 0.32)  # Fairing jettison
+            add_pad([130.8, 164.8, 196.0, 261.6], 0.16, 25.5, duration, fade=1.5)
+        elif shot_id == "shot1_5":
+            add_pad([73.4, 110.0, 146.8, 220.0], 0.15, 0.0, duration)
+            burn = np.clip((t - 2.0) / 1.0, 0.0, 1.0) * (1.0 - np.clip((t - 11.5) / 1.2, 0.0, 1.0))
+            add_rumble(burn * 0.28)
+            add_pulse(12.2, 210.0, 0.30, 0.34)
+        elif shot_id == "shot2":
+            add_pad([65.4, 98.0, 146.8, 196.0], 0.16, 0.0, duration)
+            loi = np.clip((t - 5.0) / 1.2, 0.0, 1.0) * (1.0 - np.clip((t - 19.0) / 1.5, 0.0, 1.0))
+            add_rumble(loi * 0.32)
+        elif shot_id == "shot3":
+            add_pad([61.7, 92.5, 123.5, 185.0], 0.14, 0.0, duration)
+            ign = np.clip((t - 3.6) / 1.2, 0.0, 1.0) * (1.0 - np.clip((t - 17.4) / 1.2, 0.0, 1.0))
+            add_rumble(ign * 0.58)
+            add_pulse(14.5, 130.0, 0.30, 0.36)
+            add_pulse(16.0, 260.0, 0.25, 0.32)
+            add_pad([146.8, 185.0, 220.0, 293.7], 0.18, 17.5, duration, fade=1.0)
+        elif shot_id == "shot4":
+            add_pad([73.4, 110.0, 164.8, 220.0], 0.16, 0.0, duration)
+            add_pulse(12.2, 165.0, 0.40, 0.42)  # Hard dock metallic latch
+            add_pulse(12.35, 660.0, 0.65, 0.22) # Lock confirmation chime
+            add_pulse(21.0, 190.0, 0.30, 0.28)  # Undock release
+        elif shot_id == "shot5":
+            add_pad([65.4, 98.0, 130.8], 0.12, 0.0, duration)
+            desc = (1.0 - np.clip((t - 18.2) / 0.5, 0.0, 1.0)) * 0.34
+            add_rumble(desc)
+            add_pulse(5.8, 180.0, 0.28, 0.36)   # Prop stage jettison
+            add_pulse(18.4, 85.0, 0.45, 0.45)   # Touchdown thud
+            add_pad([130.8, 164.8, 196.0, 261.6, 329.6], 0.22, 22.0, duration, fade=1.8)
+        else:  # shot6
+            add_pad([65.4, 98.0, 130.8], 0.14, 0.0, duration)
+            asc = np.clip((t - 1.35) / 0.4, 0.0, 1.0) * (1.0 - np.clip((t - 9.4) / 0.6, 0.0, 1.0)) * 0.42
+            reent = np.clip((t - 19.6) / 0.8, 0.0, 1.0) * (1.0 - np.clip((t - 26.6) / 0.8, 0.0, 1.0)) * 0.52
+            add_rumble(asc + reent)
+            add_pulse(13.8, 520.0, 0.45, 0.24)  # 2nd dock lock
+            add_pulse(26.8, 140.0, 0.35, 0.34)  # Chutes deploy
+            add_pad([130.8, 164.8, 196.0, 261.6, 392.0], 0.24, 26.8, duration, fade=1.5)
+
+        # Gentle master fade-in/out & soft limiter
+        fade_len = min(int(0.25 * sr), n // 4)
+        if fade_len > 0:
+            ramp = np.linspace(0.0, 1.0, fade_len)
+            left[:fade_len] *= ramp; right[:fade_len] *= ramp
+            left[-fade_len:] *= ramp[::-1]; right[-fade_len:] *= ramp[::-1]
+
+        left = np.tanh(left * 1.15) * 0.88
+        right = np.tanh(right * 1.15) * 0.88
+        interleaved = np.empty(n * 2, dtype=np.int16)
+        interleaved[0::2] = np.clip(left * 32767.0, -32768, 32767).astype(np.int16)
+        interleaved[1::2] = np.clip(right * 32767.0, -32768, 32767).astype(np.int16)
+
+        with wave.open(str(out_wav), "wb") as wf:
+            wf.setnchannels(2)
+            wf.setsampwidth(2)
+            wf.setframerate(sr)
+            wf.writeframes(interleaved.tobytes())
+    except ImportError:
+        # Pure stdlib fallback (ambient harmonic stereo pad)
+        frames = bytearray()
+        for i in range(n):
+            ts = i / sr
+            env = min(1.0, ts / 0.4) * min(1.0, (duration - ts) / 0.4)
+            v = (math.sin(2 * math.pi * 65.4 * ts) + 0.6 * math.sin(2 * math.pi * 130.8 * ts)) * 0.22 * env
+            s = max(-32767, min(32767, int(v * 32767)))
+            frames += struct.pack("<hh", s, s)
+        with wave.open(str(out_wav), "wb") as wf:
+            wf.setnchannels(2)
+            wf.setsampwidth(2)
+            wf.setframerate(sr)
+            wf.writeframes(bytes(frames))
+
+
 def hide_ui_for_cinema(page, hide_hud: bool):
     """隐藏底部控制条、交互提示与音频弹窗，保留电影级画面与字幕。"""
     selectors = ["#director-dock", "#audio-prompt", "#orbit-hint"]
@@ -110,6 +237,7 @@ def render_single_shot(
     hide_hud: bool,
     jpeg_quality: Optional[int],
     local_three_bytes: Optional[bytes],
+    with_audio: bool,
 ):
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
     total_frames = max(1, int(math.ceil(duration * fps)))
@@ -117,8 +245,13 @@ def render_single_shot(
 
     print(f"\n[渲染开始] {title}")
     print(f"  源文件 : {rel_path}")
-    print(f"  分辨率 : {width}x{height} @ {fps}fps | 时长 {duration:.1f}s ({total_frames} 帧)")
+    print(f"  分辨率 : {width}x{height} @ {fps}fps | 时长 {duration:.1f}s ({total_frames} 帧) | 音轨: {'AAC 192k' if with_audio else '静音'}")
     print(f"  输出至 : {out_mp4}")
+
+    tmp_wav: Optional[Path] = None
+    if with_audio:
+        tmp_wav = out_mp4.with_suffix(".tmp.wav")
+        synthesize_shot_audio_wav(shot_id, duration, tmp_wav)
 
     context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1)
     page = context.new_page()
@@ -130,18 +263,14 @@ def render_single_shot(
 
     page.goto(url, wait_until="domcontentloaded", timeout=60000)
     page.wait_for_function("() => typeof window.THREE !== 'undefined'", timeout=30000)
-    # 等待页面脚本初始化并挂载 WebGL 画布
     page.wait_for_selector("canvas", timeout=30000)
 
     hide_ui_for_cinema(page, hide_hud=hide_hud)
 
-    # 检测当前镜头使用哪种时间步进接口
     has_render_hook = page.evaluate("() => typeof window.__renderFrame === 'function'")
     if not has_render_hook:
-        # shot1_5 使用 REEL_PAUSE / REEL_SEEK postMessage 控制
         page.evaluate("() => window.postMessage({ type: 'REEL_PAUSE' }, '*')")
 
-    # 预热首帧，确保着色器编译与贴图上传完成
     if has_render_hook:
         page.evaluate("() => window.__renderFrame(0)")
     else:
@@ -155,13 +284,19 @@ def render_single_shot(
         "-vcodec", img_codec,
         "-framerate", str(fps),
         "-i", "-",
+    ]
+    if tmp_wav is not None:
+        ffmpeg_cmd.extend(["-i", str(tmp_wav)])
+    ffmpeg_cmd.extend([
         "-c:v", "libx264",
         "-preset", preset,
         "-crf", str(crf),
         "-pix_fmt", "yuv420p",
-        "-movflags", "+faststart",
-        str(out_mp4),
-    ]
+    ])
+    if tmp_wav is not None:
+        ffmpeg_cmd.extend(["-c:a", "aac", "-b:a", "192k", "-shortest"])
+    ffmpeg_cmd.extend(["-movflags", "+faststart", str(out_mp4)])
+
     proc = subprocess.Popen(
         ffmpeg_cmd,
         stdin=subprocess.PIPE,
@@ -204,6 +339,8 @@ def render_single_shot(
         stderr_out = proc.stderr.read().decode("utf-8", errors="ignore") if proc.stderr else ""
         ret = proc.wait()
         context.close()
+        if tmp_wav is not None:
+            tmp_wav.unlink(missing_ok=True)
         if ret != 0:
             raise RuntimeError(f"FFmpeg 编码失败（退出码 {ret}）：\n{stderr_out[-1000:]}")
 
@@ -237,22 +374,29 @@ def concat_mp4s(mp4_files: List[Path], final_mp4: Path):
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="离线逐帧渲染《2030 中国载人登月》Three.js 3D 交互短片为标准 MP4 视频"
+        description="离线逐帧渲染《2030 中国载人登月》Three.js 3D 交互短片为标准带音轨 MP4 视频"
     )
     parser.add_argument(
         "--shot",
         default="all",
         choices=["all"] + [s[0] for s in SHOTS],
-        help="要渲染的镜头（默认 all：渲染全部 7 幕并拼接为 212 秒完整成片）",
+        help="要渲染的镜头（默认 all：渲染全部 7 幕并拼接为 201 秒完整成片）",
+    )
+    parser.add_argument(
+        "--preset-aspect",
+        default=None,
+        choices=list(ASPECT_PRESETS.keys()),
+        help="快捷画幅预设：imax (1920x804) / 16:9 (1920x1080) / 4k-imax / 4k-16:9",
     )
     parser.add_argument("--width", type=int, default=1920, help="视频宽度像素（需为偶数，默认 1920）")
-    parser.add_argument("--height", type=int, default=804, help="视频高度像素（需为偶数，默认 804 对应 2.39:1 IMAX；16:9 请用 1080）")
+    parser.add_argument("--height", type=int, default=804, help="视频高度像素（需为偶数，默认 804 对应 2.39:1 IMAX）")
     parser.add_argument("--fps", type=int, default=30, help="输出帧率（默认 30，高帧率可用 60）")
     parser.add_argument("--crf", type=int, default=18, help="H.264 CRF 画质参数（数值越小画质越高，默认 18）")
     parser.add_argument("--preset", default="medium", help="FFmpeg x264 编码预设（默认 medium）")
     parser.add_argument("--duration", type=float, default=None, help="可选：覆盖单镜渲染时长（秒），便于快速测试")
     parser.add_argument("--out-dir", default="output", help="输出目录（默认项目根目录下 output/）")
     parser.add_argument("--hide-hud", action="store_true", help="隐藏左上/右下角遥测参数与品牌角标（保留底部电影字幕）")
+    parser.add_argument("--no-audio", action="store_true", help="禁用离线同步音轨合成，仅导出静音视频")
     parser.add_argument("--jpeg-quality", type=int, default=None, help="可选：使用 JPEG 管道加速截图（如 95）；默认使用无损 PNG")
     parser.add_argument("--three-js", default=None, help="可选：指定本地 three.min.js 路径（默认自动使用 vendor/three.r128.min.js）")
     parser.add_argument("--gpu", action="store_true", help="尝试启用硬件 GPU 加速（适合本地独立显卡环境）")
@@ -261,7 +405,8 @@ def parse_args():
 
 def main():
     args = parse_args()
-    if args.width % 2 != 0 or args.height % 2 != 0:
+    width, height = ASPECT_PRESETS[args.preset_aspect] if args.preset_aspect else (args.width, args.height)
+    if width % 2 != 0 or height % 2 != 0:
         print("错误：--width 和 --height 必须为偶数（H.264 yuv420p 要求）。", file=sys.stderr)
         sys.exit(1)
 
@@ -299,7 +444,7 @@ def main():
             try:
                 for shot_id, rel_path, default_dur, title in targets:
                     dur = args.duration if args.duration is not None else default_dur
-                    shot_mp4 = out_dir / f"{shot_id}_{args.width}x{args.height}_{args.fps}fps.mp4"
+                    shot_mp4 = out_dir / f"{shot_id}_{width}x{height}_{args.fps}fps.mp4"
                     render_single_shot(
                         browser=browser,
                         base_url=base_url,
@@ -308,21 +453,22 @@ def main():
                         duration=dur,
                         title=title,
                         out_mp4=shot_mp4,
-                        width=args.width,
-                        height=args.height,
-                        fps=args.fps,
+                        width=width,
+                        height=height,
+                        fps=fps if False else args.fps,
                         crf=args.crf,
                         preset=args.preset,
                         hide_hud=args.hide_hud,
                         jpeg_quality=args.jpeg_quality,
                         local_three_bytes=local_three_bytes,
+                        with_audio=not args.no_audio,
                     )
                     rendered_files.append(shot_mp4)
             finally:
                 browser.close()
 
         if args.shot == "all" and len(rendered_files) > 1:
-            final_mp4 = out_dir / f"china_lunar_2030_full_{args.width}x{args.height}_{args.fps}fps.mp4"
+            final_mp4 = out_dir / f"china_lunar_2030_full_{width}x{height}_{args.fps}fps.mp4"
             concat_mp4s(rendered_files, final_mp4)
     finally:
         httpd.shutdown()

@@ -6,14 +6,17 @@ def read_file(p):
     with open(p, 'r', encoding='utf-8') as f:
         return f.read()
 
-OUT = 'artifacts/file_generation/ttl=63d/output'
-s1  = read_file(f'{OUT}/shot1_cz10_launch.html')
-s15 = read_file(f'{OUT}/shot1_5_tli_separation.html')
-s2  = read_file(f'{OUT}/shot2_lanyue_lunar_orbit.html')
-s3  = read_file(f'{OUT}/shot3_mengzhou_launch.html')
-s4  = read_file(f'{OUT}/shot4_lunar_orbit_docking.html')
-s5  = read_file(f'{OUT}/shot5_lunar_descent_landing.html')
-s6  = read_file(f'{OUT}/shot6_ascent_docking_return.html')
+from pathlib import Path
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SHOTS_DIR = REPO_ROOT / 'shots'
+REELS_DIR = REPO_ROOT / 'reels'
+s1  = read_file(SHOTS_DIR / 'shot1_cz10_launch.html')
+s15 = read_file(SHOTS_DIR / 'shot1_5_tli_separation.html')
+s2  = read_file(SHOTS_DIR / 'shot2_lanyue_lunar_orbit.html')
+s3  = read_file(SHOTS_DIR / 'shot3_mengzhou_launch.html')
+s4  = read_file(SHOTS_DIR / 'shot4_lunar_orbit_docking.html')
+s5  = read_file(SHOTS_DIR / 'shot5_lunar_descent_landing.html')
+s6  = read_file(SHOTS_DIR / 'shot6_ascent_docking_return.html')
 
 reel_textures = {}
 hash_to_key = {}
@@ -167,7 +170,7 @@ reel_html = f"""<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>2030 中国载人登月 · 全任务完整连贯电影成片（7 幕 · 212 秒）</title>
+  <title>2030 中国载人登月 · 全任务完整连贯电影成片（7 幕 · 201 秒）</title>
   <style>
     :root {{
       --bg: #000;
@@ -277,7 +280,7 @@ reel_html = f"""<!DOCTYPE html>
     <div id="reel-progress-wrap" title="点击跳转全片时间轴">
       <div id="reel-progress-track"><div id="reel-progress-fill"></div></div>
     </div>
-    <span id="reel-time">000.0 / 212.0s</span>
+    <span id="reel-time">000.0 / 201.0s</span>
     <span class="m-sep"></span>
     <button class="m-btn active" data-idx="0" type="button">01 揽月发射</button>
     <button class="m-btn" data-idx="1" type="button">02 奔月分离</button>
@@ -298,12 +301,12 @@ reel_html = f"""<!DOCTYPE html>
         {{ id: 'shot1',   tag: 'ACT 01 · WENCHANG SUNSET LAUNCH',     title: '首次发射 · “揽月”着陆器出征',         duration: 33.0, offset: 0.0,   html: {safe_json(shots_i['shot1'])} }},
         {{ id: 'shot1_5', tag: 'ACT 02 · TRANS-LUNAR INJECTION',      title: '地月转移 · 船箭分离奔月',             duration: 24.0, offset: 33.0,  html: {safe_json(shots_i['shot1_5'])} }},
         {{ id: 'shot2',   tag: 'ACT 03 · LUNAR ORBIT INSERTION',      title: '38 万公里 · 环月近月制动',            duration: 28.0, offset: 57.0,  html: {safe_json(shots_i['shot2'])} }},
-        {{ id: 'shot3',   tag: 'ACT 04 · SECOND LAUNCH · CREWED',     title: '二次发射 · “梦舟”载人出征',           duration: 33.0, offset: 85.0,  html: {safe_json(shots_i['shot3'])} }},
-        {{ id: 'shot4',   tag: 'ACT 05 · LUNAR ORBIT DOCKING',        title: '环月交会对接 · 航天员转移',           duration: 28.0, offset: 118.0, html: {safe_json(shots_i['shot4'])} }},
-        {{ id: 'shot5',   tag: 'ACT 06 · POWERED DESCENT & LANDING',  title: '动力下降 · 月面软着陆与红旗',         duration: 32.0, offset: 146.0, html: {safe_json(shots_i['shot5'])} }},
-        {{ id: 'shot6',   tag: 'ACT 07 · ASCENT · REDOCK · HOME',     title: '月面起飞 · 二次对接 · 凯旋返回地球',  duration: 34.0, offset: 178.0, html: {safe_json(shots_i['shot6'])} }}
+        {{ id: 'shot3',   tag: 'ACT 04 · WENCHANG NIGHT CREWED LAUNCH', title: '深夜二次发射 · “梦舟”载人出征',     duration: 22.0, offset: 85.0,  html: {safe_json(shots_i['shot3'])} }},
+        {{ id: 'shot4',   tag: 'ACT 05 · LUNAR ORBIT DOCKING',        title: '环月交会对接 · 航天员转移',           duration: 28.0, offset: 107.0, html: {safe_json(shots_i['shot4'])} }},
+        {{ id: 'shot5',   tag: 'ACT 06 · POWERED DESCENT & LANDING',  title: '动力下降 · 月面软着陆与红旗',         duration: 32.0, offset: 135.0, html: {safe_json(shots_i['shot5'])} }},
+        {{ id: 'shot6',   tag: 'ACT 07 · ASCENT · REDOCK · HOME',     title: '月面起飞 · 二次对接 · 凯旋返回地球',  duration: 34.0, offset: 167.0, html: {safe_json(shots_i['shot6'])} }}
       ];
-      const TOTAL_DUR = 212.0;
+      const TOTAL_DUR = 201.0;
 
       const frames = [document.getElementById('stage-a'), document.getElementById('stage-b')];
       const fader = document.getElementById('reel-fader');
@@ -456,15 +459,17 @@ reel_html = f"""<!DOCTYPE html>
         else crossfadeToPreloaded(targetIdx, localT);
       }});
 
-      // Start at Chapter 5 (Index 4: 环月对接) if #start=4 hash or default 0
-      loadInitial(4);
+      // Default to Act 1 (Index 0); allow #start=N hash for direct chapter jump
+      const mHash = (window.location.hash || '').match(/start=(\d+)/);
+      const startIdx = mHash ? Math.max(0, Math.min(CHAPTERS.length - 1, parseInt(mHash[1], 10))) : 0;
+      loadInitial(startIdx);
     }})();
   </script>
 </body>
 </html>
 """
 
-out_reel = f'{OUT}/lunar_film_reel_full_mission.html'
+out_reel = REELS_DIR / 'lunar_film_reel_full_mission.html'
 with open(out_reel, 'w', encoding='utf-8') as f:
     f.write(reel_html)
 print(f"Wrote {out_reel} ({len(reel_html)/1024/1024:.2f} MB)")
