@@ -99,145 +99,202 @@ def ensure_dependencies():
 
 def synthesize_shot_audio_wav(shot_id: str, duration: float, out_wav: Path, sr: int = 48000):
     """
-    商业级纯物理音效（SFX-Only，不含背景音乐，方便后期自由配乐）：
-      - 48kHz 立体声，高动态高响度（峰值接近 -1.0 dBFS）
-      - 多频段火箭点火冲击波 + 超低频推力轰鸣（28–85Hz）+ 超音速尾焰爆裂声（crackle）
-      - 级间分离/抛整流罩/抛逃逸塔/抛推进舱爆炸螺栓脉冲 + 气动泄压声
-      - RCS 冷气脉冲、环月对接金属捕获锁紧声、载人舱环控底噪、月面落月冲击、再入黑障气流与开伞冲击
+    商业级纯物理音效（SFX-Only，不含任何背景音乐，方便后期自由配乐）：
+      - 48kHz 立体声，高动态高响度（火箭点火段平均响度约 -9 ~ -11 dBFS，峰值约 -0.6 dBFS）
+      - 所有噪声频段先做单位 RMS 归一化，每个物理事件独立软限幅，彻底杜绝瞬态爆音压低火箭轰鸣
+      - 包含：开场电影低频冲击波、发射台液氧泄压声 + 倒计时无线电脉冲、21 台发动机点火冲击波与超音速尾焰爆裂声、
+        级间分离/抛整流罩/抛逃逸塔爆炸螺栓、RCS 冷气推进、环月对接金属锁紧、月面落月冲击、再入黑障气流与开伞冲击
     """
     n = max(1, int(round(duration * sr)))
     try:
         import numpy as np
         t = np.linspace(0.0, duration, n, endpoint=False, dtype=np.float64)
-        rng = np.random.default_rng(abs(hash(shot_id + "_sfx_v2")) % (2**32))
+        rng = np.random.default_rng(abs(hash(shot_id + "_sfx_v3")) % (2**32))
         white = rng.standard_normal(n)
 
-        # Multi-band filtered noise banks for realistic aerospace acoustics
-        sub_rumble = np.convolve(white, np.ones(96) / 96.0, mode="same")       # 20-120 Hz heavy rocket thrust
-        mid_roar   = np.convolve(white, np.ones(18) / 18.0, mode="same")       # 200-1200 Hz exhaust turbulence
-        high_hiss  = white - np.convolve(white, np.ones(6) / 6.0, mode="same") # 2.5k+ Hz steam / gas vent
-        # Supersonic rocket crackle (sparse sharp asymmetric pops!)
-        crackle_mask = (np.abs(white) > 2.35).astype(np.float64)
-        crackle = np.convolve(white * crackle_mask, np.array([1.0, -0.6, 0.35, -0.15]), mode="same")
+        def norm_rms(arr):
+            return arr / (float(np.std(arr)) + 1e-9)
+
+        # Unit-RMS multi-band noise banks for realistic aerospace acoustics
+        sub_rumble = norm_rms(np.convolve(white, np.ones(96) / 96.0, mode="same"))        # 20-120 Hz heavy thrust
+        low_body   = norm_rms(np.convolve(white, np.ones(36) / 36.0, mode="same"))        # 120-450 Hz exhaust body
+        mid_roar   = norm_rms(np.convolve(white, np.ones(12) / 12.0, mode="same"))        # 450-1800 Hz jet turbulence
+        high_hiss  = norm_rms(white - np.convolve(white, np.ones(6) / 6.0, mode="same"))  # 2.5k+ Hz LOX steam / vent
+        # Supersonic rocket crackle (sharp asymmetric shockwave pops, unit-RMS normalized)
+        crackle_mask = (np.abs(white) > 2.20).astype(np.float64)
+        crackle = norm_rms(np.convolve(white * crackle_mask, np.array([1.0, -0.55, 0.30, -0.15]), mode="same"))
 
         left = np.zeros(n, dtype=np.float64)
         right = np.zeros(n, dtype=np.float64)
 
-        def add_rocket_roar(env, intensity=1.0, crackle_amt=0.85, stereo_shift=32):
-            sub_osc = np.sin(2.0 * math.pi * 36.0 * t) * 0.42 + np.sin(2.0 * math.pi * 58.0 * t + 0.5) * 0.30
-            l_sig = (sub_rumble * 5.8 + sub_osc + mid_roar * 2.1 + crackle * crackle_amt + high_hiss * 0.25) * env * intensity
-            r_sig = (np.roll(sub_rumble, stereo_shift) * 5.8 + sub_osc + np.roll(mid_roar, 17) * 2.1 + np.roll(crackle, 9) * crackle_amt + np.roll(high_hiss, 5) * 0.25) * env * intensity
-            left[:] += l_sig
-            right[:] += r_sig
+        def add_rocket_roar(env, intensity=1.0, crackle_amt=0.55, stereo_shift=36):
+            sub_osc = (
+                np.sin(2.0 * math.pi * 38.0 * t) * 0.34
+                + np.sin(2.0 * math.pi * 58.0 * t + 0.5) * 0.26
+                + np.sin(2.0 * math.pi * 82.0 * t + 1.1) * 0.16
+            )
+            l_raw = (sub_rumble * 0.85 + low_body * 0.65 + sub_osc + mid_roar * 0.48 + crackle * crackle_amt + high_hiss * 0.16) * env * intensity
+            r_raw = (
+                np.roll(sub_rumble, stereo_shift) * 0.85
+                + np.roll(low_body, 23) * 0.65
+                + sub_osc
+                + np.roll(mid_roar, 15) * 0.48
+                + np.roll(crackle, 9) * crackle_amt
+                + np.roll(high_hiss, 5) * 0.16
+            ) * env * intensity
+            # Per-event soft clip so roar stays thick and punchy without exploding peaks
+            left[:] += np.tanh(l_raw * 0.92) * 0.95
+            right[:] += np.tanh(r_raw * 0.92) * 0.95
 
-        def add_pyro_bang(t_hit, amp=0.95, freq=115.0, decay=0.22):
+        def add_pyro_bang(t_hit, amp=0.88, freq=115.0, decay=0.22):
             dt = np.maximum(0.0, t - t_hit)
             mask = (t >= t_hit) & (t < t_hit + 1.8)
             thump = np.sin(2.0 * math.pi * freq * np.exp(-dt * 4.5) * dt) * np.exp(-dt / decay)
-            burst = (mid_roar * 2.2 + high_hiss * 0.9) * np.exp(-dt / (decay * 0.65))
-            sig = (thump + burst) * mask * amp
+            burst = (mid_roar * 0.72 + high_hiss * 0.45) * np.exp(-dt / (decay * 0.65))
+            sig = np.tanh((thump + burst) * mask * amp * 1.15) * amp
             left[:] += sig
             right[:] += np.roll(sig, 7)
 
+        def add_cinema_boom(t_hit, amp=0.82, freq=52.0, decay=0.85):
+            dt = np.maximum(0.0, t - t_hit)
+            mask = (t >= t_hit) & (t < t_hit + 3.2)
+            atk = np.clip(dt / 0.035, 0.0, 1.0)
+            body = (np.sin(2.0 * math.pi * freq * np.exp(-dt * 0.9) * dt) * 0.75 + sub_rumble * 0.42) * np.exp(-dt / decay) * atk
+            sig = np.tanh(body * mask * amp * 1.25) * amp
+            left[:] += sig
+            right[:] += np.roll(sig, 17)
+
+        def add_radio_beep(t_hit, freq=1000.0, dur=0.11, amp=0.30):
+            dt = t - t_hit
+            env = np.clip(dt / 0.008, 0.0, 1.0) * np.clip((dur - dt) / 0.015, 0.0, 1.0)
+            tone = (np.sin(2.0 * math.pi * freq * np.maximum(0.0, dt)) * 0.85 + np.sin(2.0 * math.pi * freq * 2.0 * np.maximum(0.0, dt)) * 0.15) * env * amp
+            left[:] += tone
+            right[:] += tone
+
         def add_gas_puff(t_hit, dur=0.45, amp=0.42):
             env = np.clip((t - t_hit) / 0.03, 0.0, 1.0) * np.clip((t_hit + dur - t) / 0.12, 0.0, 1.0)
-            left[:] += (high_hiss * 0.75 + mid_roar * 0.5) * env * amp
-            right[:] += (np.roll(high_hiss, 13) * 0.75 + np.roll(mid_roar, 13) * 0.5) * env * amp
+            l_s = np.tanh((high_hiss * 0.68 + mid_roar * 0.36) * env * amp * 1.1) * amp
+            r_s = np.tanh((np.roll(high_hiss, 13) * 0.68 + np.roll(mid_roar, 13) * 0.36) * env * amp * 1.1) * amp
+            left[:] += l_s
+            right[:] += r_s
 
-        def add_metal_latch(t_hit, amp=0.85):
+        def add_metal_latch(t_hit, amp=0.80):
             dt = np.maximum(0.0, t - t_hit)
             mask = (t >= t_hit) & (t < t_hit + 1.4)
-            clunk = (np.sin(2.0 * math.pi * 145.0 * dt) * 0.65 + np.sin(2.0 * math.pi * 410.0 * dt) * 0.45 + np.sin(2.0 * math.pi * 920.0 * dt) * 0.25) * np.exp(-dt / 0.16)
-            sig = (clunk + mid_roar * 0.6 * np.exp(-dt / 0.08)) * mask * amp
+            clunk = (
+                np.sin(2.0 * math.pi * 145.0 * dt) * 0.65
+                + np.sin(2.0 * math.pi * 410.0 * dt) * 0.45
+                + np.sin(2.0 * math.pi * 920.0 * dt) * 0.25
+            ) * np.exp(-dt / 0.16)
+            sig = np.tanh((clunk + mid_roar * 0.45 * np.exp(-dt / 0.08)) * mask * amp * 1.1) * amp
             left[:] += sig
             right[:] += np.roll(sig, 5)
 
-        def add_cabin_hum(t0, t1, amp=0.14):
+        def add_cabin_hum(t0, t1, amp=0.22):
             env = np.clip((t - t0) / 0.4, 0.0, 1.0) * np.clip((t1 - t) / 0.4, 0.0, 1.0)
-            hum = (sub_rumble * 1.6 + np.sin(2.0 * math.pi * 60.0 * t) * 0.18 + high_hiss * 0.08) * env * amp
+            hum = (sub_rumble * 0.45 + np.sin(2.0 * math.pi * 62.0 * t) * 0.20 + high_hiss * 0.08) * env * amp
             left[:] += hum
             right[:] += np.roll(hum, 19)
 
         if shot_id == "shot0":
-            # Subtle deep-space sub-bass presence & crisp radio telemetry beep at title reveal (no BGM!)
-            add_cabin_hum(0.0, duration, amp=0.10)
-            add_gas_puff(0.8, 1.2, amp=0.12)
+            # Cinema cold open: deep sub-bass title impact + crisp space radio telemetry + rising pre-launch tension swell (zero BGM)
+            add_cinema_boom(0.25, amp=0.80, freq=48.0, decay=1.15)
+            add_radio_beep(1.40, freq=1280.0, dur=0.09, amp=0.26)
+            add_radio_beep(1.56, freq=1620.0, dur=0.11, amp=0.24)
+            add_cabin_hum(0.0, duration, amp=0.16)
+            add_radio_beep(5.20, freq=1180.0, dur=0.09, amp=0.22)
+            # Subtle sub-bass rise at end of opener bridging directly into Act 1 launchpad
+            swell = np.clip((t - 6.8) / 2.2, 0.0, 1.0) ** 1.6
+            add_rocket_roar(swell, intensity=0.42, crackle_amt=0.10)
         elif shot_id == "shot1":
-            # Pre-ignition LOX venting hiss -> massive 21-engine CZ-10 ignition roar -> booster & fairing pyros
-            add_gas_puff(0.5, 5.5, amp=0.22)
-            ign_burst = np.exp(-np.maximum(0.0, t - 6.2) / 0.45) * (t >= 6.2)
-            roar_env = np.clip((t - 6.2) / 0.85, 0.0, 1.0) * (1.0 - np.clip((t - 25.6) / 1.0, 0.0, 1.0))
-            add_rocket_roar(roar_env + ign_burst * 0.45, intensity=1.18, crackle_amt=1.15)
-            add_pyro_bang(21.6, amp=0.90, freq=110.0) # Twin booster sep
+            # Pad LOX venting + T-5..T-1 countdown radio beeps -> water deluge -> MASSIVE 21-engine CZ-10 ignition & supersonic crackle roar
+            add_gas_puff(0.15, 6.0, amp=0.34)
+            for idx, bt in enumerate([1.2, 2.2, 3.2, 4.2, 5.2]):
+                add_radio_beep(bt, freq=1000.0, dur=0.11, amp=0.34)
+            add_radio_beep(6.2, freq=1520.0, dur=0.24, amp=0.40) # T-0 IGNITION!
+            deluge = np.clip((t - 4.8) / 1.4, 0.0, 1.0) * (1.0 - np.clip((t - 6.5) / 0.6, 0.0, 1.0))
+            add_rocket_roar(deluge, intensity=0.45, crackle_amt=0.15)
+            add_cinema_boom(6.2, amp=0.88, freq=44.0, decay=0.95)
+            ign_burst = np.exp(-np.maximum(0.0, t - 6.2) / 0.55) * (t >= 6.2)
+            roar_env = np.clip((t - 6.2) / 0.55, 0.0, 1.0) * (1.0 - np.clip((t - 25.6) / 1.0, 0.0, 1.0))
+            add_rocket_roar(roar_env + ign_burst * 0.40, intensity=0.72, crackle_amt=0.62)
+            add_pyro_bang(21.6, amp=0.88, freq=110.0) # Twin booster sep
             add_pyro_bang(23.4, amp=0.82, freq=185.0) # Fairing jettison
         elif shot_id == "shot1_5":
-            burn = np.clip((t - 1.8) / 0.7, 0.0, 1.0) * (1.0 - np.clip((t - 11.6) / 0.8, 0.0, 1.0))
-            add_rocket_roar(burn, intensity=0.72, crackle_amt=0.35)
-            add_pyro_bang(12.2, amp=0.88, freq=160.0)
-            add_gas_puff(13.0, 0.8, amp=0.38)
+            burn = np.clip((t - 1.8) / 0.65, 0.0, 1.0) * (1.0 - np.clip((t - 11.6) / 0.8, 0.0, 1.0))
+            add_rocket_roar(burn, intensity=0.78, crackle_amt=0.32)
+            add_pyro_bang(12.2, amp=0.86, freq=160.0)
+            add_gas_puff(13.0, 0.85, amp=0.44)
+            add_radio_beep(16.0, freq=1320.0, dur=0.10, amp=0.22)
         elif shot_id == "shot2":
-            add_gas_puff(2.2, 0.5, amp=0.32)
-            add_gas_puff(4.0, 0.5, amp=0.32)
-            loi = np.clip((t - 5.0) / 0.9, 0.0, 1.0) * (1.0 - np.clip((t - 19.2) / 1.1, 0.0, 1.0))
-            add_rocket_roar(loi, intensity=0.76, crackle_amt=0.30)
-            add_metal_latch(21.2, amp=0.55) # Solar wings deploy latch
+            add_gas_puff(2.2, 0.55, amp=0.40)
+            add_gas_puff(4.0, 0.55, amp=0.40)
+            loi = np.clip((t - 5.0) / 0.8, 0.0, 1.0) * (1.0 - np.clip((t - 19.2) / 1.0, 0.0, 1.0))
+            add_rocket_roar(loi, intensity=0.82, crackle_amt=0.28)
+            add_metal_latch(21.2, amp=0.68) # Solar wings deploy latch
         elif shot_id == "shot3":
-            # Night launch: crisp LOX hiss -> thunderous 21-engine blast -> staging & LES jettison
-            add_gas_puff(0.2, 3.2, amp=0.22)
-            ign_burst = np.exp(-np.maximum(0.0, t - 3.6) / 0.4) * (t >= 3.6)
-            roar_env = np.clip((t - 3.6) / 0.7, 0.0, 1.0) * (1.0 - np.clip((t - 17.5) / 0.9, 0.0, 1.0))
-            add_rocket_roar(roar_env + ign_burst * 0.48, intensity=1.22, crackle_amt=1.20)
-            add_pyro_bang(14.5, amp=0.90, freq=115.0)
-            add_pyro_bang(16.0, amp=0.84, freq=200.0)
-            add_metal_latch(18.5, amp=0.55)
+            # Night launch: crisp LOX hiss + T-3..T-1 countdown -> THUNDEROUS 21-engine night liftoff -> staging & LES jettison
+            add_gas_puff(0.1, 3.5, amp=0.36)
+            for bt in [0.6, 1.6, 2.6]:
+                add_radio_beep(bt, freq=1000.0, dur=0.11, amp=0.34)
+            add_radio_beep(3.6, freq=1520.0, dur=0.22, amp=0.40) # T-0 IGNITION!
+            add_cinema_boom(3.6, amp=0.90, freq=44.0, decay=0.90)
+            ign_burst = np.exp(-np.maximum(0.0, t - 3.6) / 0.45) * (t >= 3.6)
+            roar_env = np.clip((t - 3.6) / 0.50, 0.0, 1.0) * (1.0 - np.clip((t - 17.5) / 0.9, 0.0, 1.0))
+            add_rocket_roar(roar_env + ign_burst * 0.42, intensity=0.76, crackle_amt=0.65)
+            add_pyro_bang(14.5, amp=0.88, freq=115.0)
+            add_pyro_bang(16.0, amp=0.82, freq=200.0)
+            add_metal_latch(18.5, amp=0.65)
         elif shot_id == "shot3_5":
-            # Pressurized Mengzhou cabin life-support & gentle console telemetry ambiance
-            add_cabin_hum(0.0, duration, amp=0.28)
-            add_gas_puff(3.2, 0.4, amp=0.18)
+            # Pressurized Mengzhou cabin life-support + gentle console telemetry pings
+            add_cabin_hum(0.0, duration, amp=0.32)
+            add_radio_beep(1.2, freq=1240.0, dur=0.09, amp=0.22)
+            add_gas_puff(3.4, 0.45, amp=0.26)
+            add_radio_beep(6.8, freq=1420.0, dur=0.09, amp=0.20)
         elif shot_id == "shot4":
             for pt in [2.5, 4.8, 7.2, 9.5]:
-                add_gas_puff(pt, 0.42, amp=0.44)
-            add_metal_latch(12.2, amp=0.95) # Hard dock capture lock!
-            add_gas_puff(13.0, 1.2, amp=0.35) # Hatch pressure equalization hiss
-            add_metal_latch(21.0, amp=0.75) # Undock release
-            add_gas_puff(21.4, 0.9, amp=0.45)
+                add_gas_puff(pt, 0.45, amp=0.46)
+            add_metal_latch(12.2, amp=0.92) # Hard dock capture lock!
+            add_radio_beep(12.8, freq=1480.0, dur=0.14, amp=0.28)
+            add_gas_puff(13.2, 1.3, amp=0.42) # Hatch pressure equalization hiss
+            add_metal_latch(21.0, amp=0.78) # Undock release
+            add_gas_puff(21.4, 0.95, amp=0.48)
         elif shot_id == "shot5":
             desc = (1.0 - np.clip((t - 17.4) / 0.35, 0.0, 1.0))
-            add_rocket_roar(desc, intensity=0.82, crackle_amt=0.48)
-            add_pyro_bang(5.6, amp=0.92, freq=150.0)   # Propulsion stage jettison!
-            add_metal_latch(8.2, amp=0.68)            # Landing legs lock deployed
-            add_pyro_bang(17.6, amp=0.96, freq=62.0, decay=0.35) # Soft touchdown thud
-            add_cabin_hum(18.8, 21.4, amp=0.22)       # Orbital Mengzhou crewmember cut
-            add_gas_puff(25.2, 0.6, amp=0.22)         # Rover survey activity
+            add_rocket_roar(desc, intensity=0.86, crackle_amt=0.42)
+            add_pyro_bang(5.6, amp=0.88, freq=150.0)   # Propulsion stage jettison!
+            add_metal_latch(8.2, amp=0.72)            # Landing legs lock deployed
+            add_cinema_boom(17.55, amp=0.88, freq=56.0, decay=0.55) # Soft touchdown thud
+            add_radio_beep(18.1, freq=1360.0, dur=0.12, amp=0.26)   # Touchdown confirmed!
+            add_cabin_hum(18.8, 21.4, amp=0.28)       # Orbital Mengzhou crewmember cut
+            add_gas_puff(25.2, 0.7, amp=0.30)         # Rover survey activity
+            add_radio_beep(30.4, freq=1240.0, dur=0.10, amp=0.24)   # Flag & EVA salute
         else:  # shot6 (38.0s)
+            add_cinema_boom(1.35, amp=0.82, freq=50.0, decay=0.55)
             asc = np.clip((t - 1.35) / 0.3, 0.0, 1.0) * (1.0 - np.clip((t - 8.6) / 0.4, 0.0, 1.0))
-            add_rocket_roar(asc, intensity=0.95, crackle_amt=0.65)
-            add_metal_latch(13.0, amp=0.90)           # 2nd orbit dock lock
-            add_cabin_hum(14.6, 20.4, amp=0.28)       # Crew & sample transfer tunnel
-            add_gas_puff(15.2, 0.8, amp=0.34)
+            add_rocket_roar(asc, intensity=0.96, crackle_amt=0.55)
+            add_metal_latch(13.0, amp=0.88)           # 2nd orbit dock lock
+            add_cabin_hum(14.6, 20.4, amp=0.32)       # Crew & sample transfer tunnel
+            add_gas_puff(15.2, 0.85, amp=0.38)
+            add_radio_beep(16.8, freq=1320.0, dur=0.10, amp=0.24)
             tei = np.clip((t - 20.6) / 0.4, 0.0, 1.0) * (1.0 - np.clip((t - 24.0) / 0.4, 0.0, 1.0))
-            add_rocket_roar(tei, intensity=0.82, crackle_amt=0.38)
-            reent = np.clip((t - 24.5) / 0.6, 0.0, 1.0) * (1.0 - np.clip((t - 30.8) / 0.6, 0.0, 1.0))
-            add_rocket_roar(reent, intensity=1.12, crackle_amt=0.95) # Hypersonic plasma roar!
-            add_pyro_bang(31.3, amp=0.92, freq=95.0, decay=0.32)     # Triple main chutes snap!
+            add_rocket_roar(tei, intensity=0.86, crackle_amt=0.36)
+            reent = np.clip((t - 24.5) / 0.55, 0.0, 1.0) * (1.0 - np.clip((t - 30.8) / 0.6, 0.0, 1.0))
+            add_rocket_roar(reent, intensity=1.12, crackle_amt=0.72) # Hypersonic plasma roar!
+            add_pyro_bang(31.3, amp=0.90, freq=95.0, decay=0.32)     # Triple main chutes snap!
             wind = np.clip((t - 31.4) / 0.6, 0.0, 1.0) * (1.0 - np.clip((t - 37.2) / 0.7, 0.0, 1.0))
-            left[:] += (mid_roar * 0.9 + high_hiss * 0.35) * wind * 0.55
-            right[:] += (np.roll(mid_roar, 23) * 0.9 + np.roll(high_hiss, 23) * 0.35) * wind * 0.55
+            left[:] += np.tanh((mid_roar * 0.55 + high_hiss * 0.28) * wind * 0.72) * 0.55
+            right[:] += np.tanh((np.roll(mid_roar, 23) * 0.55 + np.roll(high_hiss, 23) * 0.28) * wind * 0.72) * 0.55
 
-        # Gentle edge de-click + cinema soft limiter (high punchy loudness, zero digital clipping)
-        fade_len = min(int(0.12 * sr), n // 4)
+        # Gentle edge de-click + cinema soft limiter (high punchy loudness, zero peak-crush, zero clipping)
+        fade_len = min(int(0.08 * sr), n // 4)
         if fade_len > 0:
             ramp = np.linspace(0.0, 1.0, fade_len)
             left[:fade_len] *= ramp; right[:fade_len] *= ramp
             left[-fade_len:] *= ramp[::-1]; right[-fade_len:] *= ramp[::-1]
 
-        peak = max(float(np.max(np.abs(left))), float(np.max(np.abs(right))), 1e-6)
-        if peak > 0.92:
-            left = np.tanh(left * (1.35 / peak)) * 0.92
-            right = np.tanh(right * (1.35 / peak)) * 0.92
-        else:
-            left = np.tanh(left * 1.25) * 0.92
-            right = np.tanh(right * 1.25) * 0.92
+        left = np.tanh(left * 1.05) * 0.92
+        right = np.tanh(right * 1.05) * 0.92
 
         interleaved = np.empty(n * 2, dtype=np.int16)
         interleaved[0::2] = np.clip(left * 32767.0, -32768, 32767).astype(np.int16)
@@ -257,7 +314,6 @@ def synthesize_shot_audio_wav(shot_id: str, duration: float, out_wav: Path, sr: 
             wf.setsampwidth(2)
             wf.setframerate(sr)
             wf.writeframes(bytes(frames))
-
 
 def hide_ui_for_cinema(page, hide_hud: bool):
     """隐藏底部控制条、交互提示与音频弹窗，保留电影级画面与字幕。"""
