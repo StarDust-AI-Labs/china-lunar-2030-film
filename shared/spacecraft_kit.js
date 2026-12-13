@@ -538,98 +538,315 @@
     return root;
   }
 
+  function makeSuitChestTexture(THREE) {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#eef2f7';
+    ctx.fillRect(0, 0, 512, 512);
+    // Subtle woven fabric grid & seam lines
+    ctx.strokeStyle = 'rgba(100,116,139,0.16)';
+    ctx.lineWidth = 2;
+    for (let y = 0; y < 512; y += 32) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+    }
+    // Wangyu heritage red & gold ribbon accent across upper chest
+    ctx.fillStyle = '#c81e24';
+    ctx.fillRect(0, 108, 512, 26);
+    ctx.fillStyle = '#d9a441';
+    ctx.fillRect(0, 134, 512, 8);
+    // Five-Star Red Flag patch on left chest
+    const fx = 290, fy = 158;
+    ctx.fillStyle = '#de2910';
+    ctx.fillRect(fx, fy, 74, 48);
+    ctx.fillStyle = '#ffde00';
+    ctx.beginPath(); ctx.arc(fx + 18, fy + 16, 7, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 4; i++) {
+      const a = -0.5 + i * 0.36;
+      ctx.beginPath(); ctx.arc(fx + 33 + Math.cos(a) * 9, fy + 16 + Math.sin(a) * 11, 2.2, 0, Math.PI * 2); ctx.fill();
+    }
+    // Blue CMSA mission emblem on right chest
+    ctx.fillStyle = '#1b4f9c';
+    ctx.beginPath(); ctx.arc(178, 182, 24, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#f4c45c'; ctx.lineWidth = 3; ctx.stroke();
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  function addBellowsJoint(parent, pos, radius, rings, matA, matB) {
+    const g = new THREE.Group();
+    g.position.copy(pos);
+    for (let i = 0; i < rings; i++) {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(radius, 0.016, 8, 16),
+        i % 2 === 0 ? matA : matB
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = (i - (rings - 1) / 2) * 0.032;
+      g.add(ring);
+    }
+    parent.add(g);
+    return g;
+  }
+
   /**
-   * 统一构建“望宇”登月服航天员 (含双臂、手部、采样杆、头盔、生命保障背包与月面靴)
-   * 脚底位于 y = 0，总身高约 1.85m
+   * 高精度“望宇”月面登月服航天员 (Wangyu EVA Spacesuit v2)
+   * 含肩甲/肘膝波纹关节、头盔遮阳罩/双探照灯/金面窗、胸前DCM控制仪、双氧瓶生命保障背包与防滑月面靴
+   * 脚底位于 y = 0，总身高约 1.86m
    */
   function createWangyuAstronaut(THREE, opts) {
     opts = opts || {};
     const group = new THREE.Group();
-    const suitMat = new THREE.MeshStandardMaterial({ color: 0xf1f4f8, roughness: 0.62, metalness: 0.08 });
-    const redMat = new THREE.MeshStandardMaterial({ color: 0xc82027, roughness: 0.45, metalness: 0.12 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x2b313c, roughness: 0.55, metalness: 0.35 });
-    const visorMat = new THREE.MeshStandardMaterial({ color: 0xf5b841, roughness: 0.08, metalness: 0.95 });
+    const suitTex = makeSuitChestTexture(THREE);
+    const suitChestMat = new THREE.MeshStandardMaterial({ map: suitTex, roughness: 0.56, metalness: 0.08 });
+    const suitMat   = new THREE.MeshStandardMaterial({ color: 0xf0f4f8, roughness: 0.58, metalness: 0.08 });
+    const jointMat  = new THREE.MeshStandardMaterial({ color: 0x3b4454, roughness: 0.52, metalness: 0.45 });
+    const metalMat  = new THREE.MeshStandardMaterial({ color: 0x9aa6b8, roughness: 0.28, metalness: 0.82 });
+    const redMat    = new THREE.MeshStandardMaterial({ color: 0xc81e24, roughness: 0.42, metalness: 0.14 });
+    const goldMat   = new THREE.MeshStandardMaterial({ color: 0xdca53e, roughness: 0.22, metalness: 0.88 });
+    const darkMat   = new THREE.MeshStandardMaterial({ color: 0x1e242e, roughness: 0.55, metalness: 0.38 });
+    const visorMat  = new THREE.MeshStandardMaterial({ color: 0xf4b63d, roughness: 0.06, metalness: 0.96 });
+    const lampMat   = new THREE.MeshBasicMaterial({ color: 0xfff8e6 });
 
-    // Legs & ribbed lunar boots
-    for (const sx of [-0.15, 0.15]) {
-      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.46, 12), suitMat);
-      thigh.position.set(sx, 0.68, 0);
-      group.add(thigh);
-      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.085, 0.44, 12), suitMat);
-      shin.position.set(sx, 0.28, 0.02);
-      group.add(shin);
-      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.28), darkMat);
-      boot.position.set(sx, 0.06, 0.06);
-      group.add(boot);
+    // 1. Sculpted Legs, Knee Bellows & Rounded Treaded Lunar Overboots
+    for (const sx of [-0.155, 0.155]) {
+      const hip = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12), suitMat);
+      hip.position.set(sx, 0.88, 0); group.add(hip);
+
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.098, 0.36, 16), suitMat);
+      thigh.position.set(sx, 0.68, 0.01); thigh.castShadow = true; group.add(thigh);
+      // Red Wangyu thigh accent ring
+      const tBand = new THREE.Mesh(new THREE.CylinderGeometry(0.110, 0.106, 0.035, 16), redMat);
+      tBand.position.set(sx, 0.72, 0.01); group.add(tBand);
+
+      addBellowsJoint(group, new THREE.Vector3(sx, 0.49, 0.02), 0.088, 3, jointMat, suitMat);
+
+      const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.096, 0.088, 0.34, 16), suitMat);
+      calf.position.set(sx, 0.29, 0.02); calf.castShadow = true; group.add(calf);
+
+      // Rounded lunar overboot with treaded dark sole + toe cap
+      const bootUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.098, 0.10, 14), suitMat);
+      bootUpper.position.set(sx, 0.10, 0.03); group.add(bootUpper);
+      const bootToe = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 10), suitMat);
+      bootToe.scale.set(0.95, 0.65, 1.38); bootToe.position.set(sx, 0.075, 0.09); group.add(bootToe);
+      const bootSole = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.042, 0.29), darkMat);
+      bootSole.position.set(sx, 0.021, 0.065); group.add(bootSole);
     }
 
-    // Torso with Wangyu red/white heritage accent bands
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.21, 0.58, 16), suitMat);
-    torso.position.y = 1.16;
-    torso.castShadow = true;
-    group.add(torso);
+    // 2. Sculpted Pelvis & Hard Upper Torso (HUT) with Waist Bearing Ring
+    const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.225, 18, 14), suitMat);
+    pelvis.scale.set(1.06, 0.72, 0.88); pelvis.position.set(0, 0.90, 0); group.add(pelvis);
 
-    const chestBand = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.242, 0.06, 16), redMat);
-    chestBand.position.y = 1.28;
-    group.add(chestBand);
+    const waistRing = new THREE.Mesh(new THREE.TorusGeometry(0.215, 0.022, 10, 24), metalMat);
+    waistRing.rotation.x = Math.PI / 2; waistRing.position.set(0, 0.96, 0); group.add(waistRing);
 
-    const dcu = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.16, 0.10), darkMat);
-    dcu.position.set(0, 1.18, 0.22);
-    group.add(dcu);
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.215, 0.50, 22), suitChestMat);
+    torso.position.set(0, 1.21, 0); torso.scale.set(1.04, 1.0, 0.88); torso.castShadow = true; group.add(torso);
 
-    // PLSS Backpack
-    const plss = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.54, 0.22), suitMat);
-    plss.position.set(0, 1.22, -0.24);
-    plss.castShadow = true;
-    group.add(plss);
-    const plssStripe = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.06, 0.23), redMat);
-    plssStripe.position.set(0, 1.38, -0.24);
-    group.add(plssStripe);
+    // Rounded upper shoulder yoke
+    const yoke = new THREE.Mesh(new THREE.SphereGeometry(0.255, 20, 14), suitMat);
+    yoke.scale.set(1.12, 0.45, 0.86); yoke.position.set(0, 1.44, 0); group.add(yoke);
 
-    // Helmet + gold visor
-    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.20, 18, 16), suitMat);
-    helmet.position.set(0, 1.63, 0.02);
-    group.add(helmet);
-    const visor = new THREE.Mesh(new THREE.SphereGeometry(0.165, 16, 14, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.22, Math.PI * 0.52), visorMat);
-    visor.position.set(0, 1.63, 0.075);
-    group.add(visor);
+    // Detailed Chest Display & Control Module (DCM) with lit telemetry screen & switches
+    const dcm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.11), darkMat);
+    dcm.position.set(0, 1.18, 0.225); dcm.rotation.x = -0.15; group.add(dcm);
+    const dcmScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.07), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+    dcmScreen.position.set(-0.03, 0.02, 0.058); dcm.add(dcmScreen);
+    const dcmBtn = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.02), redMat);
+    dcmBtn.position.set(0.06, -0.02, 0.056); dcm.add(dcmBtn);
 
-    // Articulated Arms + Gloves
-    const leftArm = new THREE.Group();
-    leftArm.position.set(-0.27, 1.38, 0);
-    const lUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.064, 0.34, 10), suitMat);
-    lUpper.position.set(-0.04, -0.15, 0.04); lUpper.rotation.z = -0.24; lUpper.rotation.x = -0.35;
-    leftArm.add(lUpper);
-    const lFore = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.055, 0.30, 10), suitMat);
-    lFore.position.set(-0.08, -0.36, 0.18); lFore.rotation.x = -0.82;
-    leftArm.add(lFore);
-    const lGlove = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 10), darkMat);
-    lGlove.position.set(-0.08, -0.46, 0.31);
-    leftArm.add(lGlove);
+    // 3. Detailed PLSS Life-Support Backpack (layered housing + twin side O2 tanks + comms antenna)
+    const plss = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.56, 0.22), suitMat);
+    plss.position.set(0, 1.24, -0.25); plss.castShadow = true; group.add(plss);
+    const plssTop = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.10, 0.18), jointMat);
+    plssTop.position.set(0, 1.54, -0.24); group.add(plssTop);
+    const plssRed = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.055, 0.23), redMat);
+    plssRed.position.set(0, 1.38, -0.25); group.add(plssRed);
+    const plssGold = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.02, 0.23), goldMat);
+    plssGold.position.set(0, 1.34, -0.25); group.add(plssGold);
+    for (const tx of [-0.21, 0.21]) {
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.42, 12), metalMat);
+      tank.position.set(tx, 1.20, -0.24); group.add(tank);
+    }
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.42, 6), metalMat);
+    ant.position.set(0.14, 1.76, -0.26); group.add(ant);
+
+    // 4. Sculpted Helmet Assembly (neck ring, white sun-visor shell, recessed mirror-gold visor, dual headlamps!)
+    const neckRing = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.024, 10, 24), metalMat);
+    neckRing.rotation.x = Math.PI / 2; neckRing.position.set(0, 1.50, 0.01); group.add(neckRing);
+
+    const helmetShell = new THREE.Mesh(new THREE.SphereGeometry(0.205, 24, 18), suitMat);
+    helmetShell.position.set(0, 1.66, 0.01); helmetShell.castShadow = true; group.add(helmetShell);
+
+    const visorFrame = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.018, 10, 24), darkMat);
+    visorFrame.position.set(0, 1.66, 0.145); group.add(visorFrame);
+
+    const visor = new THREE.Mesh(
+      new THREE.SphereGeometry(0.174, 24, 18, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.22, Math.PI * 0.54),
+      visorMat
+    );
+    visor.position.set(0, 1.66, 0.052); group.add(visor);
+
+    // Top camera pod & twin side LED helmet headlamps
+    const camPod = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.12), darkMat);
+    camPod.position.set(0, 1.87, 0.04); group.add(camPod);
+    for (const lx of [-0.195, 0.195]) {
+      const lampHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.07, 10), darkMat);
+      lampHousing.rotation.x = Math.PI / 2; lampHousing.position.set(lx, 1.68, 0.06); group.add(lampHousing);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.022, 10), lampMat);
+      lens.position.set(lx, 1.68, 0.098); group.add(lens);
+    }
+
+    // 5. Articulated Multi-Segment Arms with Shoulder Bearings, Elbow Bellows & Sculpted Gloves
+    function buildArm(side) {
+      const arm = new THREE.Group();
+      arm.position.set(side * 0.29, 1.40, 0);
+      const shJoint = new THREE.Mesh(new THREE.SphereGeometry(0.092, 14, 12), suitMat);
+      arm.add(shJoint);
+      const shRing = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.014, 8, 16), redMat);
+      shRing.rotation.y = Math.PI / 2; shRing.position.x = side * 0.02; arm.add(shRing);
+
+      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.068, 0.30, 14), suitMat);
+      upper.position.set(side * 0.04, -0.15, 0.04);
+      upper.rotation.z = side * 0.24; upper.rotation.x = side > 0 ? -0.45 : -0.32;
+      arm.add(upper);
+
+      const elbowPos = new THREE.Vector3(side * 0.08, -0.28, side > 0 ? 0.12 : 0.09);
+      addBellowsJoint(arm, elbowPos, 0.064, 3, jointMat, suitMat);
+
+      const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.056, 0.28, 14), suitMat);
+      fore.position.set(side * 0.10, -0.35, side > 0 ? 0.26 : 0.22);
+      fore.rotation.x = side > 0 ? -1.12 : -0.88;
+      arm.add(fore);
+
+      const wrist = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.012, 8, 14), metalMat);
+      wrist.position.set(side * 0.11, -0.39, side > 0 ? 0.37 : 0.32);
+      arm.add(wrist);
+
+      const glove = new THREE.Mesh(new THREE.SphereGeometry(0.064, 12, 10), darkMat);
+      glove.scale.set(0.9, 0.8, 1.25);
+      glove.position.set(side * 0.11, -0.40, side > 0 ? 0.42 : 0.37);
+      arm.add(glove);
+      return arm;
+    }
+
+    const leftArm = buildArm(-1);
+    const rightArm = buildArm(1);
     group.add(leftArm);
-
-    const rightArm = new THREE.Group();
-    rightArm.position.set(0.27, 1.38, 0);
-    const rUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.064, 0.34, 10), suitMat);
-    rUpper.position.set(0.05, -0.14, 0.06); rUpper.rotation.z = 0.28; rUpper.rotation.x = -0.52;
-    rightArm.add(rUpper);
-    const rFore = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.055, 0.30, 10), suitMat);
-    rFore.position.set(0.11, -0.28, 0.25); rFore.rotation.x = -1.12;
-    rightArm.add(rFore);
-    const rGlove = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 10), darkMat);
-    rGlove.position.set(0.12, -0.32, 0.40);
-    rightArm.add(rGlove);
     group.add(rightArm);
 
-    // Optional geological sampling tool in right hand
     if (opts.withSampler) {
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.15, 8), darkMat);
-      rod.position.set(0.12, -0.58, 0.44);
-      rod.rotation.x = 0.18;
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.18, 10), metalMat);
+      rod.position.set(0.11, -0.64, 0.44);
+      rod.rotation.x = 0.16;
       rightArm.add(rod);
+      const scoop = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.06, 0.12), goldMat);
+      scoop.position.set(0.11, -1.20, 0.54);
+      rightArm.add(scoop);
     }
 
     group.userData = { leftArm, rightArm };
+    return group;
+  }
+
+  /**
+   * 高精度“梦舟”舱内航天服航天员 (Seated / Floating Intravehicular Flight Suit)
+   * 含流线型蓝白宇航服、安全带扣具、胸前国旗/任务徽章、铝制颈环、流线型头盔与深色防眩护目镜
+   */
+  function createCabinAstronaut(THREE, opts) {
+    opts = opts || {};
+    const seated = opts.seated !== false;
+    const group = new THREE.Group();
+    const suitTex = makeSuitChestTexture(THREE);
+    const chestMat  = new THREE.MeshStandardMaterial({ map: suitTex, roughness: 0.48, metalness: 0.10 });
+    const whiteMat  = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.48, metalness: 0.08 });
+    const blueMat   = new THREE.MeshStandardMaterial({ color: 0x1e40af, roughness: 0.44, metalness: 0.18 });
+    const darkMat   = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.52, metalness: 0.42 });
+    const metalMat  = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.25, metalness: 0.85 });
+    const visorMat  = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.06, metalness: 0.92, envMapIntensity: 1.4 });
+    const skinMat   = new THREE.MeshStandardMaterial({ color: 0xd9ad88, roughness: 0.55 });
+
+    // Torso with contoured chest, blue side panels & safety harness straps
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.21, 0.60, 22), chestMat);
+    torso.scale.set(1.06, 1.0, 0.84);
+    torso.position.set(0, 0.82, 0);
+    group.add(torso);
+
+    const yoke = new THREE.Mesh(new THREE.SphereGeometry(0.245, 18, 12), whiteMat);
+    yoke.scale.set(1.12, 0.42, 0.82); yoke.position.set(0, 1.10, 0); group.add(yoke);
+
+    // Blue harness straps across shoulders & waist buckle
+    for (const sx of [-0.12, 0.12]) {
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.54, 0.04), blueMat);
+      strap.position.set(sx, 0.84, 0.195);
+      group.add(strap);
+    }
+    const buckle = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.04, 16), metalMat);
+    buckle.rotation.x = Math.PI / 2; buckle.position.set(0, 0.62, 0.215); group.add(buckle);
+
+    // Anodized blue neck disconnect ring + sculpted helmet with sleek tinted open visor & face silhouette
+    const neckRing = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.022, 10, 24), blueMat);
+    neckRing.rotation.x = Math.PI / 2; neckRing.position.set(0, 1.15, 0.01); group.add(neckRing);
+
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 1.32, 0.02);
+    const helm = new THREE.Mesh(new THREE.SphereGeometry(0.195, 24, 18), whiteMat);
+    headGroup.add(helm);
+    const helmStripe = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.22, 0.28), blueMat);
+    helmStripe.position.set(0, 0.10, -0.04); headGroup.add(helmStripe);
+    const visorRim = new THREE.Mesh(new THREE.TorusGeometry(0.138, 0.018, 12, 28), blueMat);
+    visorRim.position.set(0, 0.0, 0.138); headGroup.add(visorRim);
+    // Sleek symmetrical tinted reflective aviation visor centered squarely on +Z (phi = PI/2)
+    const visor = new THREE.Mesh(
+      new THREE.SphereGeometry(0.168, 24, 18, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.20, Math.PI * 0.58),
+      opts.openVisor ? skinMat : visorMat
+    );
+    visor.position.set(0, 0.0, 0.052); headGroup.add(visor);
+    // Subtle cyan console reflection highlight across visor brow
+    const visorGlint = new THREE.Mesh(
+      new THREE.SphereGeometry(0.171, 16, 10, Math.PI * 0.28, Math.PI * 0.44, Math.PI * 0.26, Math.PI * 0.16),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.26 })
+    );
+    visorGlint.position.set(0, 0.0, 0.053); headGroup.add(visorGlint);
+    // Ear-cup comms pods on helmet sides
+    for (const ex of [-0.195, 0.195]) {
+      const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.04, 12), darkMat);
+      ear.rotation.z = Math.PI / 2; ear.position.set(ex, 0.0, 0.0); headGroup.add(ear);
+    }
+    group.add(headGroup);
+
+    // Legs (seated vs weightless floating)
+    for (const lx of [-0.14, 0.14]) {
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.09, 0.44, 14), whiteMat);
+      const shin  = new THREE.Mesh(new THREE.CylinderGeometry(0.086, 0.078, 0.42, 14), whiteMat);
+      const boot  = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), darkMat);
+      boot.scale.set(0.9, 0.65, 1.35);
+      if (seated) {
+        thigh.rotation.x = Math.PI / 2 - 0.12; thigh.position.set(lx, 0.46, 0.22);
+        shin.position.set(lx, 0.20, 0.44);
+        boot.position.set(lx, 0.02, 0.50);
+      } else {
+        thigh.position.set(lx, 0.32, 0);
+        shin.position.set(lx, -0.08, 0.03);
+        boot.position.set(lx, -0.30, 0.08);
+      }
+      group.add(thigh, shin, boot);
+    }
+
+    // Articulated arms with blue shoulder rings & dark flight gloves
+    for (const sx of [-1, 1]) {
+      const sh = new THREE.Mesh(new THREE.SphereGeometry(0.082, 12, 10), whiteMat);
+      sh.position.set(sx * 0.27, 1.04, 0); group.add(sh);
+      const up = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.062, 0.30, 12), whiteMat);
+      up.position.set(sx * 0.30, 0.88, 0.08); up.rotation.x = -0.58; up.rotation.z = sx * 0.16; group.add(up);
+      const fo = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.052, 0.28, 12), whiteMat);
+      fo.position.set(sx * 0.28, 0.74, 0.26); fo.rotation.x = -1.18; group.add(fo);
+      const gl = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 10), darkMat);
+      gl.position.set(sx * 0.26, 0.68, 0.40); group.add(gl);
+    }
+
+    group.userData = { headGroup };
     return group;
   }
 
@@ -639,6 +856,7 @@
     makeSolarCellMaterial,
     createLanyue,
     createMengzhou,
-    createWangyuAstronaut
+    createWangyuAstronaut,
+    createCabinAstronaut
   };
 })(window);
