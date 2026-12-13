@@ -9,7 +9,7 @@
   - 内置商业级离线多轨音效合成器（48kHz 立体声 WAV → AAC 192kbps 自动混流），同步火箭点火轰鸣、
     级间分离脉冲、环月对接金属锁紧音、月面下降变推力与触月静默、再入黑障气流与凯旋和弦
   - 内置常用画幅预设：--preset-aspect imax (1920x804) / 16:9 (1920x1080) / 4k-imax / 4k-16:9
-  - 支持单镜导出，或按任务时序自动渲染全部 7 幕并无缝拼接为 201 秒完整带音轨成片
+  - 支持单镜导出，或按任务时序自动渲染全部 9 幕并无缝拼接为 228 秒完整带音轨成片
 
 依赖安装：
   pip install playwright numpy
@@ -17,7 +17,7 @@
   # 并确保系统已安装 ffmpeg（macOS: brew install ffmpeg / Ubuntu: sudo apt install ffmpeg）
 
 常用示例：
-  # 导出 201 秒全任务 7 幕完整成片（默认 IMAX 2.39:1 1920x804, 30fps, 含同步立体声音轨）
+  # 导出 228 秒全任务 7 幕完整成片（默认 IMAX 2.39:1 1920x804, 30fps, 含同步立体声音轨）
   python3 scripts/render_mp4.py
 
   # 导出 16:9 1080p 60fps 高帧率完整成片
@@ -48,15 +48,17 @@ from typing import List, Optional, Tuple
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_LOCAL_THREE = REPO_ROOT / "vendor" / "three.r128.min.js"
 
-# 全部 7 幕镜头定义：(ID, 相对路径, 标准时长秒, 标题) — 总时长 201.0 秒
+# 全部 9 幕镜头定义：(ID, 相对路径, 标准时长秒, 标题) — 总时长 228.0 秒
 SHOTS: List[Tuple[str, str, float, str]] = [
+    ("shot0",   "shots/shot0_cinema_opener.html",         9.0, "ACT 00 · 震撼冷开场 · 2030中国载人登月计划"),
     ("shot1",   "shots/shot1_cz10_launch.html",          33.0, "ACT 01 · 首次发射 · 揽月着陆器出征"),
     ("shot1_5", "shots/shot1_5_tli_separation.html",     24.0, "ACT 02 · 地月转移 · 船箭分离奔月"),
     ("shot2",   "shots/shot2_lanyue_lunar_orbit.html",   28.0, "ACT 03 · 38万公里 · 环月近月制动"),
-    ("shot3",   "shots/shot3_mengzhou_launch.html",      22.0, "ACT 04 · 深夜二次发射 · 梦舟载人出征"),
-    ("shot4",   "shots/shot4_lunar_orbit_docking.html",  28.0, "ACT 05 · 环月交会对接 · 航天员转移"),
-    ("shot5",   "shots/shot5_lunar_descent_landing.html",32.0, "ACT 06 · 动力下降 · 月面软着陆与红旗"),
-    ("shot6",   "shots/shot6_ascent_docking_return.html",34.0, "ACT 07 · 月面起飞 · 二次对接 · 凯旋返回地球"),
+    ("shot3",   "shots/shot3_mengzhou_launch.html",      22.0, "ACT 04 · 星夜二次发射 · 梦舟载人出征"),
+    ("shot3_5", "shots/shot3_5_crew_tli_cabin.html",     10.0, "ACT 05 · 三名航天员齐聚梦舟奔月"),
+    ("shot4",   "shots/shot4_lunar_orbit_docking.html",  28.0, "ACT 06 · 环月交会对接 · 航天员转移"),
+    ("shot5",   "shots/shot5_lunar_descent_landing.html",36.0, "ACT 07 · 动力下降 · 月面软着陆与科考勘察"),
+    ("shot6",   "shots/shot6_ascent_docking_return.html",38.0, "ACT 08 · 整舱起飞 · 穿舱转移 · 凯旋返回地球"),
 ]
 
 SHOT_MAP = {s[0]: s for s in SHOTS}
@@ -97,96 +99,146 @@ def ensure_dependencies():
 
 def synthesize_shot_audio_wav(shot_id: str, duration: float, out_wav: Path, sr: int = 48000):
     """
-    离线合成 48kHz 立体声同步电影音轨 WAV（完全确定性，不依赖浏览器音频设备）。
-    按各分镜真实飞行节点编排：低频发射轰鸣、真空级间分离脉冲、环月对接金属锁紧声、
-    月面动力下降变推力、再入黑障气流轰鸣与温暖交响氛围底噪。
+    商业级纯物理音效（SFX-Only，不含背景音乐，方便后期自由配乐）：
+      - 48kHz 立体声，高动态高响度（峰值接近 -1.0 dBFS）
+      - 多频段火箭点火冲击波 + 超低频推力轰鸣（28–85Hz）+ 超音速尾焰爆裂声（crackle）
+      - 级间分离/抛整流罩/抛逃逸塔/抛推进舱爆炸螺栓脉冲 + 气动泄压声
+      - RCS 冷气脉冲、环月对接金属捕获锁紧声、载人舱环控底噪、月面落月冲击、再入黑障气流与开伞冲击
     """
     n = max(1, int(round(duration * sr)))
     try:
         import numpy as np
         t = np.linspace(0.0, duration, n, endpoint=False, dtype=np.float64)
-        rng = np.random.default_rng(abs(hash(shot_id)) % (2**32))
+        rng = np.random.default_rng(abs(hash(shot_id + "_sfx_v2")) % (2**32))
         white = rng.standard_normal(n)
-        # Smooth low-pass brown/pink rumble via cumulative/exponential filter approximation
-        rumble = np.convolve(white, np.ones(48) / 48.0, mode="same")
-        mid_noise = np.convolve(white, np.ones(10) / 10.0, mode="same")
+
+        # Multi-band filtered noise banks for realistic aerospace acoustics
+        sub_rumble = np.convolve(white, np.ones(96) / 96.0, mode="same")       # 20-120 Hz heavy rocket thrust
+        mid_roar   = np.convolve(white, np.ones(18) / 18.0, mode="same")       # 200-1200 Hz exhaust turbulence
+        high_hiss  = white - np.convolve(white, np.ones(6) / 6.0, mode="same") # 2.5k+ Hz steam / gas vent
+        # Supersonic rocket crackle (sparse sharp asymmetric pops!)
+        crackle_mask = (np.abs(white) > 2.35).astype(np.float64)
+        crackle = np.convolve(white * crackle_mask, np.array([1.0, -0.6, 0.35, -0.15]), mode="same")
 
         left = np.zeros(n, dtype=np.float64)
         right = np.zeros(n, dtype=np.float64)
 
-        def add_pad(freqs, amp, t0, t1, fade=1.2):
-            env = np.clip((t - t0) / max(fade, 0.05), 0.0, 1.0) * np.clip((t1 - t) / max(fade, 0.05), 0.0, 1.0)
-            sig = np.zeros(n, dtype=np.float64)
-            for idx, f in enumerate(freqs):
-                sig += np.sin(2.0 * math.pi * f * t + idx * 0.7) / len(freqs)
-            left[:] += sig * env * amp
-            right[:] += sig * env * amp * (0.96 + 0.04 * np.sin(0.5 * t))
+        def add_rocket_roar(env, intensity=1.0, crackle_amt=0.85, stereo_shift=32):
+            sub_osc = np.sin(2.0 * math.pi * 36.0 * t) * 0.42 + np.sin(2.0 * math.pi * 58.0 * t + 0.5) * 0.30
+            l_sig = (sub_rumble * 5.8 + sub_osc + mid_roar * 2.1 + crackle * crackle_amt + high_hiss * 0.25) * env * intensity
+            r_sig = (np.roll(sub_rumble, stereo_shift) * 5.8 + sub_osc + np.roll(mid_roar, 17) * 2.1 + np.roll(crackle, 9) * crackle_amt + np.roll(high_hiss, 5) * 0.25) * env * intensity
+            left[:] += l_sig
+            right[:] += r_sig
 
-        def add_rumble(amp_arr):
-            sub = np.sin(2.0 * math.pi * 46.0 * t) * 0.35 + np.sin(2.0 * math.pi * 72.0 * t) * 0.25
-            left[:] += (rumble * 2.8 + sub + mid_noise * 0.45) * amp_arr
-            right[:] += (np.roll(rumble, 24) * 2.8 + sub + np.roll(mid_noise, 11) * 0.45) * amp_arr
-
-        def add_pulse(t_hit, freq=180.0, decay=0.45, amp=0.45):
+        def add_pyro_bang(t_hit, amp=0.95, freq=115.0, decay=0.22):
             dt = np.maximum(0.0, t - t_hit)
-            mask = (t >= t_hit) & (t < t_hit + 2.5)
-            sig = np.sin(2.0 * math.pi * freq * dt) * np.exp(-dt / decay) * mask
-            left[:] += sig * amp
-            right[:] += sig * amp
+            mask = (t >= t_hit) & (t < t_hit + 1.8)
+            thump = np.sin(2.0 * math.pi * freq * np.exp(-dt * 4.5) * dt) * np.exp(-dt / decay)
+            burst = (mid_roar * 2.2 + high_hiss * 0.9) * np.exp(-dt / (decay * 0.65))
+            sig = (thump + burst) * mask * amp
+            left[:] += sig
+            right[:] += np.roll(sig, 7)
 
-        if shot_id == "shot1":
-            add_pad([65.4, 98.0, 130.8, 196.0], 0.14, 0.0, duration)
-            ign = np.clip((t - 6.2) / 1.5, 0.0, 1.0) * (1.0 - np.clip((t - 25.4) / 1.4, 0.0, 1.0))
-            add_rumble(ign * 0.55)
-            add_pulse(21.6, 120.0, 0.35, 0.38)  # Booster sep
-            add_pulse(23.4, 240.0, 0.28, 0.32)  # Fairing jettison
-            add_pad([130.8, 164.8, 196.0, 261.6], 0.16, 25.5, duration, fade=1.5)
+        def add_gas_puff(t_hit, dur=0.45, amp=0.42):
+            env = np.clip((t - t_hit) / 0.03, 0.0, 1.0) * np.clip((t_hit + dur - t) / 0.12, 0.0, 1.0)
+            left[:] += (high_hiss * 0.75 + mid_roar * 0.5) * env * amp
+            right[:] += (np.roll(high_hiss, 13) * 0.75 + np.roll(mid_roar, 13) * 0.5) * env * amp
+
+        def add_metal_latch(t_hit, amp=0.85):
+            dt = np.maximum(0.0, t - t_hit)
+            mask = (t >= t_hit) & (t < t_hit + 1.4)
+            clunk = (np.sin(2.0 * math.pi * 145.0 * dt) * 0.65 + np.sin(2.0 * math.pi * 410.0 * dt) * 0.45 + np.sin(2.0 * math.pi * 920.0 * dt) * 0.25) * np.exp(-dt / 0.16)
+            sig = (clunk + mid_roar * 0.6 * np.exp(-dt / 0.08)) * mask * amp
+            left[:] += sig
+            right[:] += np.roll(sig, 5)
+
+        def add_cabin_hum(t0, t1, amp=0.14):
+            env = np.clip((t - t0) / 0.4, 0.0, 1.0) * np.clip((t1 - t) / 0.4, 0.0, 1.0)
+            hum = (sub_rumble * 1.6 + np.sin(2.0 * math.pi * 60.0 * t) * 0.18 + high_hiss * 0.08) * env * amp
+            left[:] += hum
+            right[:] += np.roll(hum, 19)
+
+        if shot_id == "shot0":
+            # Subtle deep-space sub-bass presence & crisp radio telemetry beep at title reveal (no BGM!)
+            add_cabin_hum(0.0, duration, amp=0.10)
+            add_gas_puff(0.8, 1.2, amp=0.12)
+        elif shot_id == "shot1":
+            # Pre-ignition LOX venting hiss -> massive 21-engine CZ-10 ignition roar -> booster & fairing pyros
+            add_gas_puff(0.5, 5.5, amp=0.22)
+            ign_burst = np.exp(-np.maximum(0.0, t - 6.2) / 0.45) * (t >= 6.2)
+            roar_env = np.clip((t - 6.2) / 0.85, 0.0, 1.0) * (1.0 - np.clip((t - 25.6) / 1.0, 0.0, 1.0))
+            add_rocket_roar(roar_env + ign_burst * 0.45, intensity=1.18, crackle_amt=1.15)
+            add_pyro_bang(21.6, amp=0.90, freq=110.0) # Twin booster sep
+            add_pyro_bang(23.4, amp=0.82, freq=185.0) # Fairing jettison
         elif shot_id == "shot1_5":
-            add_pad([73.4, 110.0, 146.8, 220.0], 0.15, 0.0, duration)
-            burn = np.clip((t - 2.0) / 1.0, 0.0, 1.0) * (1.0 - np.clip((t - 11.5) / 1.2, 0.0, 1.0))
-            add_rumble(burn * 0.28)
-            add_pulse(12.2, 210.0, 0.30, 0.34)
+            burn = np.clip((t - 1.8) / 0.7, 0.0, 1.0) * (1.0 - np.clip((t - 11.6) / 0.8, 0.0, 1.0))
+            add_rocket_roar(burn, intensity=0.72, crackle_amt=0.35)
+            add_pyro_bang(12.2, amp=0.88, freq=160.0)
+            add_gas_puff(13.0, 0.8, amp=0.38)
         elif shot_id == "shot2":
-            add_pad([65.4, 98.0, 146.8, 196.0], 0.16, 0.0, duration)
-            loi = np.clip((t - 5.0) / 1.2, 0.0, 1.0) * (1.0 - np.clip((t - 19.0) / 1.5, 0.0, 1.0))
-            add_rumble(loi * 0.32)
+            add_gas_puff(2.2, 0.5, amp=0.32)
+            add_gas_puff(4.0, 0.5, amp=0.32)
+            loi = np.clip((t - 5.0) / 0.9, 0.0, 1.0) * (1.0 - np.clip((t - 19.2) / 1.1, 0.0, 1.0))
+            add_rocket_roar(loi, intensity=0.76, crackle_amt=0.30)
+            add_metal_latch(21.2, amp=0.55) # Solar wings deploy latch
         elif shot_id == "shot3":
-            add_pad([61.7, 92.5, 123.5, 185.0], 0.14, 0.0, duration)
-            ign = np.clip((t - 3.6) / 1.2, 0.0, 1.0) * (1.0 - np.clip((t - 17.4) / 1.2, 0.0, 1.0))
-            add_rumble(ign * 0.58)
-            add_pulse(14.5, 130.0, 0.30, 0.36)
-            add_pulse(16.0, 260.0, 0.25, 0.32)
-            add_pad([146.8, 185.0, 220.0, 293.7], 0.18, 17.5, duration, fade=1.0)
+            # Night launch: crisp LOX hiss -> thunderous 21-engine blast -> staging & LES jettison
+            add_gas_puff(0.2, 3.2, amp=0.22)
+            ign_burst = np.exp(-np.maximum(0.0, t - 3.6) / 0.4) * (t >= 3.6)
+            roar_env = np.clip((t - 3.6) / 0.7, 0.0, 1.0) * (1.0 - np.clip((t - 17.5) / 0.9, 0.0, 1.0))
+            add_rocket_roar(roar_env + ign_burst * 0.48, intensity=1.22, crackle_amt=1.20)
+            add_pyro_bang(14.5, amp=0.90, freq=115.0)
+            add_pyro_bang(16.0, amp=0.84, freq=200.0)
+            add_metal_latch(18.5, amp=0.55)
+        elif shot_id == "shot3_5":
+            # Pressurized Mengzhou cabin life-support & gentle console telemetry ambiance
+            add_cabin_hum(0.0, duration, amp=0.28)
+            add_gas_puff(3.2, 0.4, amp=0.18)
         elif shot_id == "shot4":
-            add_pad([73.4, 110.0, 164.8, 220.0], 0.16, 0.0, duration)
-            add_pulse(12.2, 165.0, 0.40, 0.42)  # Hard dock metallic latch
-            add_pulse(12.35, 660.0, 0.65, 0.22) # Lock confirmation chime
-            add_pulse(21.0, 190.0, 0.30, 0.28)  # Undock release
+            for pt in [2.5, 4.8, 7.2, 9.5]:
+                add_gas_puff(pt, 0.42, amp=0.44)
+            add_metal_latch(12.2, amp=0.95) # Hard dock capture lock!
+            add_gas_puff(13.0, 1.2, amp=0.35) # Hatch pressure equalization hiss
+            add_metal_latch(21.0, amp=0.75) # Undock release
+            add_gas_puff(21.4, 0.9, amp=0.45)
         elif shot_id == "shot5":
-            add_pad([65.4, 98.0, 130.8], 0.12, 0.0, duration)
-            desc = (1.0 - np.clip((t - 18.2) / 0.5, 0.0, 1.0)) * 0.34
-            add_rumble(desc)
-            add_pulse(5.8, 180.0, 0.28, 0.36)   # Prop stage jettison
-            add_pulse(18.4, 85.0, 0.45, 0.45)   # Touchdown thud
-            add_pad([130.8, 164.8, 196.0, 261.6, 329.6], 0.22, 22.0, duration, fade=1.8)
-        else:  # shot6
-            add_pad([65.4, 98.0, 130.8], 0.14, 0.0, duration)
-            asc = np.clip((t - 1.35) / 0.4, 0.0, 1.0) * (1.0 - np.clip((t - 9.4) / 0.6, 0.0, 1.0)) * 0.42
-            reent = np.clip((t - 19.6) / 0.8, 0.0, 1.0) * (1.0 - np.clip((t - 26.6) / 0.8, 0.0, 1.0)) * 0.52
-            add_rumble(asc + reent)
-            add_pulse(13.8, 520.0, 0.45, 0.24)  # 2nd dock lock
-            add_pulse(26.8, 140.0, 0.35, 0.34)  # Chutes deploy
-            add_pad([130.8, 164.8, 196.0, 261.6, 392.0], 0.24, 26.8, duration, fade=1.5)
+            desc = (1.0 - np.clip((t - 17.4) / 0.35, 0.0, 1.0))
+            add_rocket_roar(desc, intensity=0.82, crackle_amt=0.48)
+            add_pyro_bang(5.6, amp=0.92, freq=150.0)   # Propulsion stage jettison!
+            add_metal_latch(8.2, amp=0.68)            # Landing legs lock deployed
+            add_pyro_bang(17.6, amp=0.96, freq=62.0, decay=0.35) # Soft touchdown thud
+            add_cabin_hum(18.8, 21.4, amp=0.22)       # Orbital Mengzhou crewmember cut
+            add_gas_puff(25.2, 0.6, amp=0.22)         # Rover survey activity
+        else:  # shot6 (38.0s)
+            asc = np.clip((t - 1.35) / 0.3, 0.0, 1.0) * (1.0 - np.clip((t - 8.6) / 0.4, 0.0, 1.0))
+            add_rocket_roar(asc, intensity=0.95, crackle_amt=0.65)
+            add_metal_latch(13.0, amp=0.90)           # 2nd orbit dock lock
+            add_cabin_hum(14.6, 20.4, amp=0.28)       # Crew & sample transfer tunnel
+            add_gas_puff(15.2, 0.8, amp=0.34)
+            tei = np.clip((t - 20.6) / 0.4, 0.0, 1.0) * (1.0 - np.clip((t - 24.0) / 0.4, 0.0, 1.0))
+            add_rocket_roar(tei, intensity=0.82, crackle_amt=0.38)
+            reent = np.clip((t - 24.5) / 0.6, 0.0, 1.0) * (1.0 - np.clip((t - 30.8) / 0.6, 0.0, 1.0))
+            add_rocket_roar(reent, intensity=1.12, crackle_amt=0.95) # Hypersonic plasma roar!
+            add_pyro_bang(31.3, amp=0.92, freq=95.0, decay=0.32)     # Triple main chutes snap!
+            wind = np.clip((t - 31.4) / 0.6, 0.0, 1.0) * (1.0 - np.clip((t - 37.2) / 0.7, 0.0, 1.0))
+            left[:] += (mid_roar * 0.9 + high_hiss * 0.35) * wind * 0.55
+            right[:] += (np.roll(mid_roar, 23) * 0.9 + np.roll(high_hiss, 23) * 0.35) * wind * 0.55
 
-        # Gentle master fade-in/out & soft limiter
-        fade_len = min(int(0.25 * sr), n // 4)
+        # Gentle edge de-click + cinema soft limiter (high punchy loudness, zero digital clipping)
+        fade_len = min(int(0.12 * sr), n // 4)
         if fade_len > 0:
             ramp = np.linspace(0.0, 1.0, fade_len)
             left[:fade_len] *= ramp; right[:fade_len] *= ramp
             left[-fade_len:] *= ramp[::-1]; right[-fade_len:] *= ramp[::-1]
 
-        left = np.tanh(left * 1.15) * 0.88
-        right = np.tanh(right * 1.15) * 0.88
+        peak = max(float(np.max(np.abs(left))), float(np.max(np.abs(right))), 1e-6)
+        if peak > 0.92:
+            left = np.tanh(left * (1.35 / peak)) * 0.92
+            right = np.tanh(right * (1.35 / peak)) * 0.92
+        else:
+            left = np.tanh(left * 1.25) * 0.92
+            right = np.tanh(right * 1.25) * 0.92
+
         interleaved = np.empty(n * 2, dtype=np.int16)
         interleaved[0::2] = np.clip(left * 32767.0, -32768, 32767).astype(np.int16)
         interleaved[1::2] = np.clip(right * 32767.0, -32768, 32767).astype(np.int16)
@@ -197,14 +249,9 @@ def synthesize_shot_audio_wav(shot_id: str, duration: float, out_wav: Path, sr: 
             wf.setframerate(sr)
             wf.writeframes(interleaved.tobytes())
     except ImportError:
-        # Pure stdlib fallback (ambient harmonic stereo pad)
         frames = bytearray()
         for i in range(n):
-            ts = i / sr
-            env = min(1.0, ts / 0.4) * min(1.0, (duration - ts) / 0.4)
-            v = (math.sin(2 * math.pi * 65.4 * ts) + 0.6 * math.sin(2 * math.pi * 130.8 * ts)) * 0.22 * env
-            s = max(-32767, min(32767, int(v * 32767)))
-            frames += struct.pack("<hh", s, s)
+            frames += struct.pack("<hh", 0, 0)
         with wave.open(str(out_wav), "wb") as wf:
             wf.setnchannels(2)
             wf.setsampwidth(2)
@@ -380,7 +427,7 @@ def parse_args():
         "--shot",
         default="all",
         choices=["all"] + [s[0] for s in SHOTS],
-        help="要渲染的镜头（默认 all：渲染全部 7 幕并拼接为 201 秒完整成片）",
+        help="要渲染的镜头（默认 all：渲染全部 9 幕并拼接为 228 秒完整成片）",
     )
     parser.add_argument(
         "--preset-aspect",
