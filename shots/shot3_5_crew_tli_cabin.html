@@ -43,38 +43,55 @@
     #time-readout { font-variant-numeric: tabular-nums; color: #cbd5e1; font-size: 11px; }
   
 /* === COMMERCIAL_SUBTITLE_SAFE_ZONE === */
+:root { --bar-h: 12.6vh !important; }
+.letterbox, .letterbox-bar, .cinema-bar, body.cinema-wide .letterbox-bar {
+  height: 12.6vh !important;
+  z-index: 35 !important;
+}
 #film-title-overlay, .film-title-overlay {
+  position: fixed !important;
   left: 50% !important;
   right: auto !important;
+  bottom: 0 !important;
+  top: auto !important;
+  height: 12.6vh !important;
   transform: translateX(-50%) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  align-items: center !important;
   text-align: center !important;
-  bottom: calc(var(--bar-h, 9vh) + 20px) !important;
-  width: min(92vw, 980px) !important;
-  max-width: min(92vw, 980px) !important;
-  padding: 12px 24px 14px !important;
-  border-left: none !important;
-  border-bottom: 2px solid rgba(243, 202, 130, 0.72) !important;
-  background: radial-gradient(ellipse at center, rgba(4, 8, 16, 0.72) 0%, rgba(4, 8, 16, 0.25) 65%, rgba(4, 8, 16, 0.0) 100%) !important;
-  border-radius: 6px !important;
+  width: min(94vw, 1120px) !important;
+  max-width: min(94vw, 1120px) !important;
+  padding: 0 24px !important;
+  margin: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  border-radius: 0 !important;
+  z-index: 65 !important;
+  pointer-events: none !important;
 }
 .film-kicker {
   font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", sans-serif !important;
-  font-size: clamp(11.5px, 1.28vw, 16px) !important;
-  letter-spacing: 0.34em !important;
+  font-size: clamp(10px, 1.05vw, 13.5px) !important;
+  letter-spacing: 0.32em !important;
   color: #f3ca82 !important;
   font-weight: 600 !important;
-  margin-bottom: 8px !important;
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.96) !important;
+  margin: 0 0 4px 0 !important;
+  line-height: 1.2 !important;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9) !important;
 }
 .film-heading {
   font-family: "Songti SC", "Noto Serif SC", "Source Han Serif CN", "STSong", "PingFang SC", serif !important;
-  font-size: clamp(23px, 3.1vw, 42px) !important;
+  font-size: clamp(20px, 2.55vw, 35px) !important;
   font-weight: 700 !important;
   letter-spacing: 0.14em !important;
-  line-height: 1.24 !important;
+  line-height: 1.18 !important;
+  margin: 0 !important;
   color: #ffffff !important;
-  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.98), 0 0 18px rgba(0, 0, 0, 0.88) !important;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.95) !important;
 }
+.cinema-watermark, .telemetry-strip { top: calc(12.6vh + 12px) !important; z-index: 45 !important; }
 /* === COMMERCIAL_SUBTITLE_SAFE_ZONE_END === */
   </style>
 </head>
@@ -1119,17 +1136,10 @@
         new THREE.SphereGeometry(7.2, 48, 36),
         new THREE.MeshBasicMaterial({ map: earthTex })
       );
-      earthOut.position.set(-7.5, 4.2, -52);
+      earthOut.position.set(-1.8, 4.4, -50);
       scene.add(earthOut);
-
-      const moonOut = new THREE.Mesh(
-        new THREE.SphereGeometry(3.2, 36, 24),
-        new THREE.MeshStandardMaterial({ color: 0xd8dce2, roughness: 0.9, emissive: 0x222630 })
-      );
-      moonOut.position.set(6.8, 3.8, -56);
-      scene.add(moonOut);
-
-      // Mengzhou Pressurized Cabin Bulkhead & Large Panoramic Viewport Frame
+      // Deep starry space outside porthole (receding Earth only)
+// Mengzhou Pressurized Cabin Bulkhead & Large Panoramic Viewport Frame
       const hullMat = new THREE.MeshStandardMaterial({ color: 0x263348, roughness: 0.58, metalness: 0.42 });
       const trimMat = new THREE.MeshStandardMaterial({ color: 0x243044, roughness: 0.38, metalness: 0.72 });
       const seatMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65, metalness: 0.18 });
