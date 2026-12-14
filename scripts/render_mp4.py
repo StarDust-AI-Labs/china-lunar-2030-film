@@ -508,7 +508,10 @@ def render_single_shot(
     ]
     if tmp_wav is not None:
         ffmpeg_cmd.extend(["-i", str(tmp_wav)])
+    # Theatrical IMAX film grading: subtle S-curve contrast, gentle cinema vignette, fine 1.5% film grain
+    cinema_vf = "eq=contrast=1.06:saturation=1.08:brightness=-0.01,vignette=PI/6.5,noise=alls=4:allf=t+u"
     ffmpeg_cmd.extend([
+        "-vf", cinema_vf,
         "-c:v", "libx264",
         "-preset", preset,
         "-crf", str(crf),

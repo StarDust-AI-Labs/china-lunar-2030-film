@@ -1326,7 +1326,7 @@
 
       // Dramatic low-angle raking lunar sunlight (long sculptural shadows!)
       const sunDir = new THREE.Vector3(0.84, 0.26, -0.48).normalize();
-      const sunLight = new THREE.DirectionalLight(0xfff9ee, 2.35);
+      const sunLight = new THREE.DirectionalLight(0xfff8ea, 2.75);
       sunLight.position.copy(sunDir).multiplyScalar(320);
       sunLight.castShadow = true;
       sunLight.shadow.mapSize.set(2048, 2048);
@@ -1341,7 +1341,7 @@
       const bounceLight = new THREE.DirectionalLight(0x8c929c, 0.28);
       bounceLight.position.set(-100, -120, 80);
       scene.add(bounceLight);
-      scene.add(new THREE.AmbientLight(0x16181e, 0.24));
+      scene.add(new THREE.AmbientLight(0x0d1018, 0.12));
 
       // Crisp Starfield
       const starGeo = new THREE.BufferGeometry();
@@ -1513,7 +1513,7 @@
             float fade = pow(1.0 - down, 1.75) * smoothstep(0.0, 0.03, down);
             vec3 col = mix(vec3(1.0, 0.96, 0.86), vec3(0.55, 0.82, 1.0), smoothstep(0.05, 0.45, down));
             col = mix(col, vec3(0.95, 0.68, 0.35), smoothstep(0.45, 0.92, down));
-            gl_FragColor = vec4(col * 1.85, clamp(fade * (0.35 + 0.65 * edge) * flick * uThrust * 0.92, 0.0, 1.0));
+            vec3 softCol = mix(vec3(1.0, 0.72, 0.34), vec3(0.95, 0.96, 1.0), pow(fade, 2.2)); gl_FragColor = vec4(softCol * 1.05, clamp(pow(fade, 1.35) * pow(edge, 1.6) * flick * uThrust * 0.56, 0.0, 0.68));
           }
         `
       });

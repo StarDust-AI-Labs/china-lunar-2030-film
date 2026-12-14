@@ -1532,7 +1532,7 @@
             float ndl = smoothstep(-0.08, 0.25, dot(n, uSunDir));
             float fres = pow(1.0 - max(dot(n, v), 0.0), 3.4);
             vec3 surf = mix(texture2D(uDay, vUv).rgb, vec3(0.97, 0.98, 1.0), texture2D(uCld, vUv).r * 0.85);
-            vec3 col = surf * ndl * 0.88 + vec3(0.22, 0.56, 0.96) * fres * (0.22 + 0.78 * ndl) * 1.05;
+            vec3 col = surf * ndl * 0.46 + vec3(0.12, 0.46, 0.96) * pow(fres, 1.45) * (0.18 + 0.82 * ndl) * 0.78;
             gl_FragColor = vec4(col, 1.0);
           }
         `
@@ -1548,13 +1548,13 @@
       const rcBody = new THREE.Group(); rcBody.rotation.z = -1.15; reCapsule.add(rcBody);
       const rcCone = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 2.2, 2.9, 36), scorchedMat);
       rcCone.position.y = 0.8; rcBody.add(rcCone);
-      const rcShield = new THREE.Mesh(new THREE.SphereGeometry(2.38, 36, 18, 0, Math.PI*2, Math.PI*0.72, Math.PI*0.28), new THREE.MeshBasicMaterial({ color: 0xff5a1f }));
+      const rcShield = new THREE.Mesh(new THREE.SphereGeometry(2.38, 36, 18, 0, Math.PI*2, Math.PI*0.72, Math.PI*0.28), new THREE.MeshBasicMaterial({ color: 0xd9380e }));
       rcShield.position.y = 1.2; rcBody.add(rcShield);
 
       // Volumetric Multi-Octave FBM Hypersonic Plasma Sheath & Spark Wake
       const plasmaUniforms = { uTime: { value: 0 } };
       const plasmaMat = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+        transparent: true, depthWrite: false, blending: THREE.NormalBlending, side: THREE.DoubleSide,
         uniforms: plasmaUniforms,
         vertexShader: `
           varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying vec3 vLocal;
@@ -1661,15 +1661,26 @@
       // Procedural Dongfeng Gobi/Steppe Rolling Terrain + Distant Mountain Ridges
       const gobiCan = document.createElement('canvas'); gobiCan.width = 512; gobiCan.height = 512;
       const gg = gobiCan.getContext('2d');
-      gg.fillStyle = '#7e6547'; gg.fillRect(0, 0, 512, 512);
-      for (let i = 0; i < 4200; i++) {
-        const x = (i * 97) % 512, y = (i * 193) % 512, r = 2 + (i % 10);
-        gg.fillStyle = (i % 3 === 0) ? 'rgba(92,76,52,0.38)' : (i % 3 === 1 ? 'rgba(154,126,90,0.32)' : 'rgba(66,78,52,0.22)');
-        gg.beginPath(); gg.arc(x, y, r, 0, Math.PI * 2); gg.fill();
+      const baseGrad = gg.createLinearGradient(0, 0, 0, 512);
+      baseGrad.addColorStop(0.0, '#9c7c56');
+      baseGrad.addColorStop(0.5, '#b28e64');
+      baseGrad.addColorStop(1.0, '#8f6f4b');
+      gg.fillStyle = baseGrad;
+      gg.fillRect(0, 0, 512, 512);
+      for (let y = 0; y < 512; y += 3) {
+        const w = Math.sin(y * 0.095) * 0.5 + 0.5;
+        gg.fillStyle = `rgba(${Math.round(138 + w * 44)},${Math.round(106 + w * 36)},${Math.round(72 + w * 26)},0.22)`;
+        gg.fillRect(0, y, 512, 2);
+      }
+      for (let i = 0; i < 3200; i++) {
+        const x = (i * 157 + (i % 17) * 29) % 512;
+        const y = (i * 263 + (i % 13) * 19) % 512;
+        gg.fillStyle = (i % 2 === 0) ? 'rgba(72,56,38,0.12)' : 'rgba(218,186,142,0.10)';
+        gg.fillRect(x, y, 2, 1);
       }
       const gobiTex = new THREE.CanvasTexture(gobiCan);
       gobiTex.wrapS = gobiTex.wrapT = THREE.RepeatWrapping;
-      gobiTex.repeat.set(36, 36);
+      gobiTex.repeat.set(10, 10);
       gobiTex.encoding = THREE.sRGBEncoding;
 
       const steppeGeo = new THREE.PlaneGeometry(4200, 4200, 96, 96);
