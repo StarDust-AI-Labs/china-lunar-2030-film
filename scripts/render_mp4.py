@@ -191,100 +191,218 @@ def synthesize_shot_audio_wav(shot_id: str, duration: float, out_wav: Path, sr: 
             right[:] += np.roll(sig, 5)
 
         def add_cabin_hum(t0, t1, amp=0.22):
-            env = np.clip((t - t0) / 0.4, 0.0, 1.0) * np.clip((t1 - t) / 0.4, 0.0, 1.0)
-            hum = (sub_rumble * 0.45 + np.sin(2.0 * math.pi * 62.0 * t) * 0.20 + high_hiss * 0.08) * env * amp
+            env = np.clip((t - t0) / 0.35, 0.0, 1.0) * np.clip((t1 - t) / 0.35, 0.0, 1.0)
+            hum = (sub_rumble * 0.48 + np.sin(2.0 * math.pi * 62.0 * t) * 0.22 + np.sin(2.0 * math.pi * 124.0 * t) * 0.09 + high_hiss * 0.11) * env * amp
             left[:] += hum
             right[:] += np.roll(hum, 19)
 
+        def add_space_bed(t0, t1, amp=0.14):
+            """Subtle spacecraft avionics / gyro / deep-space mechanical resonance bed (zero dead air, zero BGM)."""
+            env = np.clip((t - t0) / 0.45, 0.0, 1.0) * np.clip((t1 - t) / 0.45, 0.0, 1.0)
+            gyro = np.sin(2.0 * math.pi * 46.0 * t) * 0.32 + np.sin(2.0 * math.pi * 92.0 * t + 0.7) * 0.12
+            bed = (sub_rumble * 0.52 + low_body * 0.24 + gyro) * env * amp
+            left[:] += bed
+            right[:] += np.roll(bed, 29)
+
+        def add_servo_whir(t0, dur=2.2, f0=220.0, f1=410.0, amp=0.34):
+            """Electric actuator / solar wing / landing leg / lunar rover wheel motor whir."""
+            dt = t - t0
+            mask = (dt >= 0.0) & (dt <= dur)
+            p = np.clip(dt / max(dur, 1e-3), 0.0, 1.0)
+            env = np.clip(dt / 0.15, 0.0, 1.0) * np.clip((dur - dt) / 0.20, 0.0, 1.0) * mask
+            freq = f0 + (f1 - f0) * p
+            phase = 2.0 * math.pi * (f0 * np.maximum(0.0, dt) + 0.5 * (f1 - f0) / max(dur, 1e-3) * np.maximum(0.0, dt) ** 2)
+            whir = (np.sin(phase) * 0.52 + np.sin(phase * 2.0) * 0.24 + mid_roar * 0.26) * env * amp
+            left[:] += whir
+            right[:] += np.roll(whir, 11)
+
+        def add_radio_squelch(t_hit, freq=1320.0, amp=0.34):
+            """Authentic S-band mission control radio burst: static squelch + Roger tone + tail."""
+            dt = t - t_hit
+            sq1 = np.clip(dt / 0.015, 0.0, 1.0) * np.clip((0.09 - dt) / 0.02, 0.0, 1.0) * (dt >= 0.0) * (dt <= 0.09)
+            sq2 = np.clip((dt - 0.18) / 0.015, 0.0, 1.0) * np.clip((0.26 - dt) / 0.02, 0.0, 1.0) * (dt >= 0.18) * (dt <= 0.26)
+            static = (high_hiss * 0.58 + mid_roar * 0.42) * (sq1 + sq2 * 0.85) * amp * 0.85
+            left[:] += static
+            right[:] += np.roll(static, 9)
+            add_radio_beep(t_hit + 0.06, freq=freq, dur=0.11, amp=amp * 0.92)
+
+        def add_laser_scan(t0, dur=2.6, amp=0.28):
+            """Pulsed optical geological spectrometer scan chirp for Tansuo lunar rover."""
+            for k in range(int(dur / 0.42)):
+                tk = t0 + k * 0.42
+                dt = t - tk
+                mask = (dt >= 0.0) & (dt <= 0.22)
+                env = np.clip(dt / 0.015, 0.0, 1.0) * np.clip((0.22 - dt) / 0.06, 0.0, 1.0) * mask
+                sweep = np.sin(2.0 * math.pi * (860.0 * np.maximum(0.0, dt) + 1800.0 * np.maximum(0.0, dt) ** 2)) * env * amp
+                left[:] += sweep
+                right[:] += np.roll(sweep, 7)
+
+        def add_eva_steps(t_list, amp=0.42):
+            """Muffled pressurized EVA boot crunches on lunar regolith."""
+            for ts in t_list:
+                dt = np.maximum(0.0, t - ts)
+                mask = (t >= ts) & (t < ts + 0.35)
+                thud = np.sin(2.0 * math.pi * 72.0 * np.exp(-dt * 6.0) * dt) * np.exp(-dt / 0.075)
+                crunch = (low_body * 0.55 + mid_roar * 0.45) * np.exp(-dt / 0.06)
+                sig = np.tanh((thud * 0.72 + crunch * 0.55) * mask * amp * 1.2) * amp
+                left[:] += sig
+                right[:] += np.roll(sig, 8)
+
+        def add_airbag_touchdown(t_hit, amp=0.88):
+            """Pneumatic 6-airbag desert touchdown double-bounce thump + sand dust settle."""
+            add_cinema_boom(t_hit, amp=amp, freq=58.0, decay=0.38)
+            add_cinema_boom(t_hit + 0.55, amp=amp * 0.58, freq=50.0, decay=0.32)
+            add_gas_puff(t_hit + 0.05, dur=1.4, amp=0.42)
+
         if shot_id == "shot0":
-            # Cinema cold open: deep sub-bass title impact + crisp space radio telemetry + rising pre-launch tension swell (zero BGM)
-            add_cinema_boom(0.25, amp=0.80, freq=48.0, decay=1.15)
-            add_radio_beep(1.40, freq=1280.0, dur=0.09, amp=0.26)
-            add_radio_beep(1.56, freq=1620.0, dur=0.11, amp=0.24)
-            add_cabin_hum(0.0, duration, amp=0.16)
-            add_radio_beep(5.20, freq=1180.0, dur=0.09, amp=0.22)
-            # Subtle sub-bass rise at end of opener bridging directly into Act 1 launchpad
-            swell = np.clip((t - 6.8) / 2.2, 0.0, 1.0) ** 1.6
-            add_rocket_roar(swell, intensity=0.42, crackle_amt=0.10)
+            # Cinema cold open: deep sub-bass title impact + lunar EVA comms + rising pre-launch tension swell
+            add_space_bed(0.0, duration, amp=0.18)
+            add_cinema_boom(0.25, amp=0.84, freq=48.0, decay=1.15)
+            add_radio_squelch(1.35, freq=1280.0, amp=0.32)
+            add_radio_beep(1.68, freq=1620.0, dur=0.11, amp=0.26)
+            add_cabin_hum(0.0, duration, amp=0.20)
+            add_eva_steps([3.1, 3.85, 4.6], amp=0.34)
+            add_radio_squelch(5.15, freq=1180.0, amp=0.30)
+            # Rising sub-bass pre-ignition tension bridging directly into Act 1 launchpad
+            swell = np.clip((t - 6.4) / 2.6, 0.0, 1.0) ** 1.5
+            add_rocket_roar(swell, intensity=0.48, crackle_amt=0.14)
         elif shot_id == "shot1":
-            # Pad LOX venting + T-5..T-1 countdown radio beeps -> water deluge -> MASSIVE 21-engine CZ-10 ignition & supersonic crackle roar
-            add_gas_puff(0.15, 6.0, amp=0.34)
-            for idx, bt in enumerate([1.2, 2.2, 3.2, 4.2, 5.2]):
-                add_radio_beep(bt, freq=1000.0, dur=0.11, amp=0.34)
-            add_radio_beep(6.2, freq=1520.0, dur=0.24, amp=0.40) # T-0 IGNITION!
+            # Pad LOX venting + T-5..T-0 countdown -> water deluge -> 21-engine liftoff roar -> staging -> 2nd stage sustain
+            add_gas_puff(0.05, 6.1, amp=0.36)
+            for bt in [1.2, 2.2, 3.2, 4.2, 5.2]:
+                add_radio_beep(bt, freq=1000.0, dur=0.11, amp=0.36)
+            add_radio_beep(6.2, freq=1520.0, dur=0.24, amp=0.42) # T-0 IGNITION!
             deluge = np.clip((t - 4.8) / 1.4, 0.0, 1.0) * (1.0 - np.clip((t - 6.5) / 0.6, 0.0, 1.0))
-            add_rocket_roar(deluge, intensity=0.45, crackle_amt=0.15)
-            add_cinema_boom(6.2, amp=0.88, freq=44.0, decay=0.95)
+            add_rocket_roar(deluge, intensity=0.48, crackle_amt=0.18)
+            add_cinema_boom(6.2, amp=0.90, freq=44.0, decay=0.95)
             ign_burst = np.exp(-np.maximum(0.0, t - 6.2) / 0.55) * (t >= 6.2)
-            roar_env = np.clip((t - 6.2) / 0.55, 0.0, 1.0) * (1.0 - np.clip((t - 25.6) / 1.0, 0.0, 1.0))
-            add_rocket_roar(roar_env + ign_burst * 0.40, intensity=0.72, crackle_amt=0.62)
-            add_pyro_bang(21.6, amp=0.88, freq=110.0) # Twin booster sep
-            add_pyro_bang(23.4, amp=0.82, freq=185.0) # Fairing jettison
+            roar_env = np.clip((t - 6.2) / 0.55, 0.0, 1.0) * (1.0 - np.clip((t - 25.6) / 1.2, 0.0, 1.0))
+            add_rocket_roar(roar_env + ign_burst * 0.42, intensity=0.74, crackle_amt=0.62)
+            add_pyro_bang(21.6, amp=0.90, freq=110.0) # Twin booster sep
+            add_pyro_bang(23.4, amp=0.84, freq=185.0) # Fairing jettison
+            # Continuous 2nd-stage high-altitude vacuum thrust sustain through end of shot1 (no dead air!)
+            stage2 = np.clip((t - 24.4) / 0.8, 0.0, 1.0) * (1.0 - np.clip((t - 32.3) / 0.7, 0.0, 1.0))
+            add_rocket_roar(stage2, intensity=0.46, crackle_amt=0.18)
+            add_radio_squelch(27.5, freq=1340.0, amp=0.28)
         elif shot_id == "shot1_5":
+            # Pre-burn RCS -> TLI burn -> pyro separation -> RCS coast & solar wing deployment -> telemetry confirmation
+            add_space_bed(0.0, duration, amp=0.18)
+            add_gas_puff(0.3, 0.55, amp=0.38)
+            add_radio_squelch(1.1, freq=1240.0, amp=0.28)
             burn = np.clip((t - 1.8) / 0.65, 0.0, 1.0) * (1.0 - np.clip((t - 11.6) / 0.8, 0.0, 1.0))
-            add_rocket_roar(burn, intensity=0.78, crackle_amt=0.32)
-            add_pyro_bang(12.2, amp=0.86, freq=160.0)
-            add_gas_puff(13.0, 0.85, amp=0.44)
-            add_radio_beep(16.0, freq=1320.0, dur=0.10, amp=0.22)
+            add_rocket_roar(burn, intensity=0.80, crackle_amt=0.34)
+            add_pyro_bang(12.2, amp=0.88, freq=160.0)
+            add_gas_puff(13.0, 0.95, amp=0.46)
+            add_servo_whir(14.8, dur=3.4, f0=190.0, f1=340.0, amp=0.34)
+            add_metal_latch(18.2, amp=0.64)
+            add_radio_squelch(16.0, freq=1320.0, amp=0.30)
+            add_gas_puff(19.6, 0.75, amp=0.40)
+            add_gas_puff(22.0, 0.65, amp=0.36)
         elif shot_id == "shot2":
-            add_gas_puff(2.2, 0.55, amp=0.40)
-            add_gas_puff(4.0, 0.55, amp=0.40)
+            # Pre-burn attitude RCS -> LOI retro-burn -> solar array deployment servo & lock -> orbital coast RCS
+            add_space_bed(0.0, duration, amp=0.18)
+            add_gas_puff(0.5, 0.55, amp=0.38)
+            add_gas_puff(2.2, 0.55, amp=0.42)
+            add_gas_puff(4.0, 0.55, amp=0.42)
+            add_radio_squelch(4.3, freq=1280.0, amp=0.28)
             loi = np.clip((t - 5.0) / 0.8, 0.0, 1.0) * (1.0 - np.clip((t - 19.2) / 1.0, 0.0, 1.0))
-            add_rocket_roar(loi, intensity=0.82, crackle_amt=0.28)
-            add_metal_latch(21.2, amp=0.68) # Solar wings deploy latch
+            add_rocket_roar(loi, intensity=0.84, crackle_amt=0.30)
+            add_servo_whir(19.6, dur=2.8, f0=210.0, f1=380.0, amp=0.36) # Solar wings unfolding
+            add_metal_latch(21.2, amp=0.72)                             # Solar wings deploy latch
+            add_radio_squelch(22.6, freq=1420.0, amp=0.30)
+            add_gas_puff(24.4, 0.65, amp=0.38)
+            add_gas_puff(26.4, 0.60, amp=0.34)
         elif shot_id == "shot3":
-            # Night launch: crisp LOX hiss + T-3..T-1 countdown -> THUNDEROUS 21-engine night liftoff -> staging & LES jettison
-            add_gas_puff(0.1, 3.5, amp=0.36)
+            # Night launch: crisp LOX hiss + T-3..T-0 countdown -> 21-engine night liftoff -> staging + LES + 2nd stage sustain
+            add_gas_puff(0.05, 3.6, amp=0.38)
             for bt in [0.6, 1.6, 2.6]:
-                add_radio_beep(bt, freq=1000.0, dur=0.11, amp=0.34)
-            add_radio_beep(3.6, freq=1520.0, dur=0.22, amp=0.40) # T-0 IGNITION!
-            add_cinema_boom(3.6, amp=0.90, freq=44.0, decay=0.90)
+                add_radio_beep(bt, freq=1000.0, dur=0.11, amp=0.36)
+            add_radio_beep(3.6, freq=1520.0, dur=0.22, amp=0.42) # T-0 IGNITION!
+            add_cinema_boom(3.6, amp=0.92, freq=44.0, decay=0.90)
             ign_burst = np.exp(-np.maximum(0.0, t - 3.6) / 0.45) * (t >= 3.6)
-            roar_env = np.clip((t - 3.6) / 0.50, 0.0, 1.0) * (1.0 - np.clip((t - 17.5) / 0.9, 0.0, 1.0))
-            add_rocket_roar(roar_env + ign_burst * 0.42, intensity=0.76, crackle_amt=0.65)
-            add_pyro_bang(14.5, amp=0.88, freq=115.0)
-            add_pyro_bang(16.0, amp=0.82, freq=200.0)
-            add_metal_latch(18.5, amp=0.65)
+            roar_env = np.clip((t - 3.6) / 0.50, 0.0, 1.0) * (1.0 - np.clip((t - 17.5) / 1.0, 0.0, 1.0))
+            add_rocket_roar(roar_env + ign_burst * 0.44, intensity=0.78, crackle_amt=0.65)
+            add_pyro_bang(14.5, amp=0.90, freq=115.0)
+            add_pyro_bang(16.0, amp=0.84, freq=200.0)
+            stage2 = np.clip((t - 16.8) / 0.6, 0.0, 1.0) * (1.0 - np.clip((t - 21.4) / 0.6, 0.0, 1.0))
+            add_rocket_roar(stage2, intensity=0.48, crackle_amt=0.20)
+            add_metal_latch(18.5, amp=0.68)
+            add_radio_squelch(19.4, freq=1380.0, amp=0.28)
         elif shot_id == "shot3_5":
-            # Pressurized Mengzhou cabin life-support + gentle console telemetry pings
-            add_cabin_hum(0.0, duration, amp=0.32)
-            add_radio_beep(1.2, freq=1240.0, dur=0.09, amp=0.22)
-            add_gas_puff(3.4, 0.45, amp=0.26)
-            add_radio_beep(6.8, freq=1420.0, dur=0.09, amp=0.20)
+            # Pressurized Mengzhou cabin life-support + console telemetry pings + RCS micro-taps + radio squelch
+            add_cabin_hum(0.0, duration, amp=0.36)
+            add_space_bed(0.0, duration, amp=0.16)
+            add_radio_squelch(1.1, freq=1240.0, amp=0.28)
+            add_gas_puff(3.4, 0.50, amp=0.30)
+            add_radio_beep(5.1, freq=1100.0, dur=0.08, amp=0.22)
+            add_radio_squelch(6.8, freq=1420.0, amp=0.28)
+            add_gas_puff(8.2, 0.45, amp=0.26)
         elif shot_id == "shot4":
-            for pt in [2.5, 4.8, 7.2, 9.5]:
-                add_gas_puff(pt, 0.45, amp=0.46)
-            add_metal_latch(12.2, amp=0.92) # Hard dock capture lock!
-            add_radio_beep(12.8, freq=1480.0, dur=0.14, amp=0.28)
-            add_gas_puff(13.2, 1.3, amp=0.42) # Hatch pressure equalization hiss
-            add_metal_latch(21.0, amp=0.78) # Undock release
-            add_gas_puff(21.4, 0.95, amp=0.48)
+            # Continuous orbital rendezvous RCS + proximity radar pings -> hard dock -> airlock hiss & hatch servo -> undock RCS
+            add_space_bed(0.0, duration, amp=0.20)
+            for pt in [0.8, 2.5, 4.4, 6.5, 8.6, 10.4]:
+                add_gas_puff(pt, 0.48, amp=0.46)
+            for rt in [1.6, 3.6, 5.6, 7.6, 9.6, 11.2]:
+                add_radio_beep(rt, freq=1160.0 + (rt * 30.0), dur=0.08, amp=0.22)
+            add_metal_latch(12.2, amp=0.92)                          # Hard dock capture lock!
+            add_radio_squelch(12.8, freq=1480.0, amp=0.34)
+            add_gas_puff(13.2, 1.8, amp=0.44)                        # Hatch pressure equalization hiss
+            add_servo_whir(15.2, dur=2.4, f0=180.0, f1=310.0, amp=0.32) # Docking ring retract & hatch open
+            add_cabin_hum(15.0, 20.8, amp=0.30)                      # Pressurized transfer vestibule
+            add_radio_squelch(18.6, freq=1320.0, amp=0.28)
+            add_metal_latch(21.0, amp=0.82)                          # Undock release
+            add_gas_puff(21.4, 1.05, amp=0.50)
+            add_gas_puff(23.6, 0.75, amp=0.44)
+            add_gas_puff(25.8, 0.70, amp=0.40)
+            add_radio_squelch(26.2, freq=1380.0, amp=0.28)
         elif shot_id == "shot5":
+            # Powered descent -> prop stage sep -> leg deploy -> soft touchdown -> orbital watch -> EVA, rover & flag
+            add_space_bed(17.5, duration, amp=0.16)
             desc = (1.0 - np.clip((t - 17.4) / 0.35, 0.0, 1.0))
             add_rocket_roar(desc, intensity=0.86, crackle_amt=0.42)
-            add_pyro_bang(5.6, amp=0.88, freq=150.0)   # Propulsion stage jettison!
-            add_metal_latch(8.2, amp=0.72)            # Landing legs lock deployed
-            add_cinema_boom(17.55, amp=0.88, freq=56.0, decay=0.55) # Soft touchdown thud
-            add_radio_beep(18.1, freq=1360.0, dur=0.12, amp=0.26)   # Touchdown confirmed!
-            add_cabin_hum(18.8, 21.4, amp=0.28)       # Orbital Mengzhou crewmember cut
-            add_gas_puff(25.2, 0.7, amp=0.30)         # Rover survey activity
-            add_radio_beep(30.4, freq=1240.0, dur=0.10, amp=0.24)   # Flag & EVA salute
+            add_pyro_bang(5.6, amp=0.88, freq=150.0)                 # Propulsion stage jettison!
+            add_servo_whir(6.6, dur=1.8, f0=170.0, f1=320.0, amp=0.36) # Landing legs deploy actuator
+            add_metal_latch(8.2, amp=0.76)                           # Landing legs lock deployed
+            add_cinema_boom(17.55, amp=0.88, freq=56.0, decay=0.55)  # Soft touchdown thud
+            add_radio_squelch(18.0, freq=1360.0, amp=0.34)           # Touchdown confirmed!
+            add_cabin_hum(18.8, 22.0, amp=0.32)                      # Orbital Mengzhou crewmember cut
+            add_radio_beep(20.6, freq=1220.0, dur=0.09, amp=0.24)
+            # Lunar surface EVA: suit life-support, regolith footsteps, Tansuo rover motor & laser survey, flag lock
+            add_cabin_hum(22.0, 35.6, amp=0.22)                      # EVA suit life-support fan/comms bed
+            add_eva_steps([22.4, 23.1, 23.8, 24.5], amp=0.42)
+            add_servo_whir(25.0, dur=3.8, f0=150.0, f1=260.0, amp=0.34) # Tansuo rover electric drive
+            add_laser_scan(26.6, dur=3.0, amp=0.30)                  # Geological laser spectrometer scan
+            add_radio_squelch(29.8, freq=1280.0, amp=0.32)
+            add_eva_steps([30.8, 31.5, 32.2], amp=0.40)
+            add_metal_latch(32.8, amp=0.68)                          # Five-Star Red Flag pole lock
+            add_radio_squelch(33.8, freq=1480.0, amp=0.34)           # EVA salute & Earthrise comms
         else:  # shot6 (38.0s)
-            add_cinema_boom(1.35, amp=0.82, freq=50.0, decay=0.55)
+            # Lunar ascent -> orbital rendezvous RCS -> 2nd dock & sample transfer -> TEI -> hypersonic reentry -> chutes & airbag landing
+            add_space_bed(8.4, 24.6, amp=0.18)
+            add_cinema_boom(1.35, amp=0.84, freq=50.0, decay=0.55)
             asc = np.clip((t - 1.35) / 0.3, 0.0, 1.0) * (1.0 - np.clip((t - 8.6) / 0.4, 0.0, 1.0))
             add_rocket_roar(asc, intensity=0.96, crackle_amt=0.55)
-            add_metal_latch(13.0, amp=0.88)           # 2nd orbit dock lock
-            add_cabin_hum(14.6, 20.4, amp=0.32)       # Crew & sample transfer tunnel
-            add_gas_puff(15.2, 0.85, amp=0.38)
-            add_radio_beep(16.8, freq=1320.0, dur=0.10, amp=0.24)
+            add_gas_puff(9.1, 0.55, amp=0.44)
+            add_gas_puff(10.8, 0.55, amp=0.44)
+            add_radio_beep(10.0, freq=1260.0, dur=0.09, amp=0.24)
+            add_radio_beep(11.6, freq=1380.0, dur=0.09, amp=0.24)
+            add_metal_latch(13.0, amp=0.90)                          # 2nd orbit dock lock
+            add_radio_squelch(13.5, freq=1460.0, amp=0.32)
+            add_cabin_hum(14.2, 20.4, amp=0.34)                      # Crew & sample transfer tunnel
+            add_gas_puff(15.0, 0.95, amp=0.40)
+            add_servo_whir(16.2, dur=2.0, f0=190.0, f1=310.0, amp=0.30) # Sample canister lock
+            add_metal_latch(18.6, amp=0.72)                          # Return hatch sealed
+            add_radio_squelch(19.2, freq=1320.0, amp=0.28)
             tei = np.clip((t - 20.6) / 0.4, 0.0, 1.0) * (1.0 - np.clip((t - 24.0) / 0.4, 0.0, 1.0))
             add_rocket_roar(tei, intensity=0.86, crackle_amt=0.36)
             reent = np.clip((t - 24.5) / 0.55, 0.0, 1.0) * (1.0 - np.clip((t - 30.8) / 0.6, 0.0, 1.0))
             add_rocket_roar(reent, intensity=1.12, crackle_amt=0.72) # Hypersonic plasma roar!
-            add_pyro_bang(31.3, amp=0.90, freq=95.0, decay=0.32)     # Triple main chutes snap!
-            wind = np.clip((t - 31.4) / 0.6, 0.0, 1.0) * (1.0 - np.clip((t - 37.2) / 0.7, 0.0, 1.0))
-            left[:] += np.tanh((mid_roar * 0.55 + high_hiss * 0.28) * wind * 0.72) * 0.55
-            right[:] += np.tanh((np.roll(mid_roar, 23) * 0.55 + np.roll(high_hiss, 23) * 0.28) * wind * 0.72) * 0.55
+            add_pyro_bang(31.3, amp=0.90, freq=95.0, decay=0.32)     # Triple main chutes mortar & snap!
+            wind = np.clip((t - 31.4) / 0.6, 0.0, 1.0) * (1.0 - np.clip((t - 36.6) / 0.7, 0.0, 1.0))
+            left[:] += np.tanh((mid_roar * 0.55 + high_hiss * 0.28) * wind * 0.74) * 0.56
+            right[:] += np.tanh((np.roll(mid_roar, 23) * 0.55 + np.roll(high_hiss, 23) * 0.28) * wind * 0.74) * 0.56
+            add_airbag_touchdown(35.8, amp=0.88)                     # 6-airbag desert touchdown bounce!
+            add_radio_squelch(36.7, freq=1520.0, amp=0.36)           # Mission complete recovery comms!
 
         # Gentle edge de-click + cinema soft limiter (high punchy loudness, zero peak-crush, zero clipping)
         fade_len = min(int(0.08 * sr), n // 4)
