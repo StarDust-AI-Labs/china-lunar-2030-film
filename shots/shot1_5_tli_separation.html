@@ -153,10 +153,21 @@
   
 
 /* === COMMERCIAL_SUBTITLE_SAFE_ZONE === */
-:root { --bar-h: 12.6vh !important; }
-.letterbox, .letterbox-bar, .cinema-bar, body.cinema-wide .letterbox-bar {
-  height: 12.6vh !important;
-  z-index: 35 !important;
+:root { --bar-h: 16.5vh !important; }
+.letterbox.top, .letterbox-top, #bar-top {
+  height: 9.5vh !important;
+  background: #000000 !important;
+  z-index: 50 !important;
+}
+.letterbox.bottom, .letterbox-bottom, #bar-bot {
+  height: 16.5vh !important;
+  background: #000000 !important;
+  z-index: 50 !important;
+}
+.cinema-watermark, .telemetry-strip {
+  top: 3.4vh !important;
+  z-index: 80 !important;
+  opacity: 0.72 !important;
 }
 #film-title-overlay, .film-title-overlay {
   position: fixed !important;
@@ -164,44 +175,45 @@
   right: auto !important;
   bottom: 0 !important;
   top: auto !important;
-  height: 12.6vh !important;
+  height: 16.5vh !important;
   transform: translateX(-50%) !important;
   display: flex !important;
   flex-direction: column !important;
   justify-content: center !important;
   align-items: center !important;
   text-align: center !important;
-  width: min(94vw, 1120px) !important;
-  max-width: min(94vw, 1120px) !important;
+  width: 96vw !important;
+  max-width: 96vw !important;
   padding: 0 24px !important;
   margin: 0 !important;
   border: none !important;
   background: transparent !important;
   border-radius: 0 !important;
-  z-index: 65 !important;
+  z-index: 80 !important;
   pointer-events: none !important;
 }
 .film-kicker {
   font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", sans-serif !important;
-  font-size: clamp(10px, 1.05vw, 13.5px) !important;
-  letter-spacing: 0.32em !important;
+  font-size: clamp(12px, 1.28vw, 18px) !important;
+  letter-spacing: 0.28em !important;
   color: #f3ca82 !important;
-  font-weight: 600 !important;
-  margin: 0 0 4px 0 !important;
-  line-height: 1.2 !important;
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9) !important;
+  font-weight: 700 !important;
+  margin: 0 0 6px 0 !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.95) !important;
 }
 .film-heading {
-  font-family: "Songti SC", "Noto Serif SC", "Source Han Serif CN", "STSong", "PingFang SC", serif !important;
-  font-size: clamp(20px, 2.55vw, 35px) !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.14em !important;
-  line-height: 1.18 !important;
+  font-family: "PingFang SC", "Noto Sans SC", "Source Han Sans CN", "Microsoft YaHei", "Songti SC", sans-serif !important;
+  font-size: clamp(34px, 4.35vw, 62px) !important;
+  font-weight: 900 !important;
+  letter-spacing: 0.08em !important;
+  line-height: 1.15 !important;
   margin: 0 !important;
+  white-space: nowrap !important;
   color: #ffffff !important;
-  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.95) !important;
+  text-shadow: 0 3px 20px rgba(0, 0, 0, 0.98) !important;
 }
-.cinema-watermark, .telemetry-strip { top: calc(12.6vh + 12px) !important; z-index: 45 !important; }
 /* === COMMERCIAL_SUBTITLE_SAFE_ZONE_END === */
 
   </style>
