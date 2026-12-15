@@ -1645,7 +1645,7 @@
       });
       earthGroup.add(new THREE.Mesh(new THREE.SphereGeometry(EARTH_R * 1.016, 96, 64), atmoMat));
       earthGroup.position.set(-480, -2190, -1620);
-      earthGroup.rotation.set(1.18, 0.72, -0.32);
+      earthGroup.rotation.set(0.76, 1.32, -0.20);
       scene.add(earthGroup);
 
       // Distant glowing silver Moon ahead in the deep sky (visual destination for TLI!)
@@ -2023,7 +2023,7 @@
         // Motivated Cinema Transitions
         let fadeB = 0;
         if (state.cameraMode === 'auto') {
-          if (t < 0.85) fadeB = 1.0 - t / 0.85;
+          if (t < 0.95) fadeB = 1.0 - t / 0.95;
           else if (t > T_CUT_COAST - 0.35 && t < T_CUT_COAST + 0.35) {
             fadeB = (1.0 - Math.abs(t - T_CUT_COAST) / 0.35) * 0.55;
           } else if (t > DURATION - 0.85) {
