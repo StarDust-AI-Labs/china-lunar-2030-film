@@ -3124,8 +3124,8 @@
           // Low Earth Orbit (LEO) — Majestic slow orbital dolly arc over Real NASA Earth
           const p = smootherstep((t - T_LEO) / (DURATION - T_LEO));
           const landerWorld = new THREE.Vector3(0, 74, 0).applyMatrix4(rocketRoot.matrixWorld);
-          const sweepAng = 0.62 + p * 0.88;
-          const dist = 34 + p * 12;
+          const sweepAng = 0.72 + p * 0.62;
+          const dist = 36 + p * 8;
           _tPos.set(
             landerWorld.x + Math.cos(sweepAng) * dist,
             landerWorld.y + 10.5 - p * 4.2,

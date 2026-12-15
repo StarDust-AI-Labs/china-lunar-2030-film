@@ -267,67 +267,83 @@ def synthesize_shot_audio_wav(shot_id: str, duration: float, out_wav: Path, sr: 
             swell = np.clip((t - 6.4) / 2.6, 0.0, 1.0) ** 1.5
             add_rocket_roar(swell, intensity=0.48, crackle_amt=0.14)
         elif shot_id == "shot1":
-            # Pad LOX venting + T-5..T-0 countdown -> water deluge -> 21-engine liftoff roar -> staging -> 2nd stage sustain
-            add_gas_puff(0.05, 6.1, amp=0.36)
+            # Pad LOX venting + umbilical swing-arm clanks + T-5..T-0 countdown -> deluge -> 21-engine ignition (6.2s)
+            # -> clamp release liftoff bang (8.2s) -> Max-Q roar (11.5-17s) -> staging (21.6s) -> fairing (23.4s) -> LEO 2nd-stage burn (26.2-33s)
+            add_gas_puff(0.05, 6.2, amp=0.40)
+            add_metal_latch(3.6, amp=0.58)                            # Umbilical tower arm retract
+            add_metal_latch(4.8, amp=0.62)
             for bt in [1.2, 2.2, 3.2, 4.2, 5.2]:
-                add_radio_beep(bt, freq=1000.0, dur=0.11, amp=0.36)
-            add_radio_beep(6.2, freq=1520.0, dur=0.24, amp=0.42) # T-0 IGNITION!
-            deluge = np.clip((t - 4.8) / 1.4, 0.0, 1.0) * (1.0 - np.clip((t - 6.5) / 0.6, 0.0, 1.0))
-            add_rocket_roar(deluge, intensity=0.48, crackle_amt=0.18)
-            add_cinema_boom(6.2, amp=0.90, freq=44.0, decay=0.95)
-            ign_burst = np.exp(-np.maximum(0.0, t - 6.2) / 0.55) * (t >= 6.2)
-            roar_env = np.clip((t - 6.2) / 0.55, 0.0, 1.0) * (1.0 - np.clip((t - 25.6) / 1.2, 0.0, 1.0))
-            add_rocket_roar(roar_env + ign_burst * 0.42, intensity=0.74, crackle_amt=0.62)
-            add_pyro_bang(21.6, amp=0.90, freq=110.0) # Twin booster sep
-            add_pyro_bang(23.4, amp=0.84, freq=185.0) # Fairing jettison
-            # Continuous 2nd-stage high-altitude vacuum thrust sustain through end of shot1 (no dead air!)
-            stage2 = np.clip((t - 24.4) / 0.8, 0.0, 1.0) * (1.0 - np.clip((t - 32.3) / 0.7, 0.0, 1.0))
-            add_rocket_roar(stage2, intensity=0.46, crackle_amt=0.18)
-            add_radio_squelch(27.5, freq=1340.0, amp=0.28)
+                add_radio_beep(bt, freq=1000.0, dur=0.11, amp=0.38)
+            add_radio_beep(6.2, freq=1520.0, dur=0.26, amp=0.45)      # T-0 IGNITION!
+            deluge = np.clip((t - 4.6) / 1.4, 0.0, 1.0) * (1.0 - np.clip((t - 6.6) / 0.6, 0.0, 1.0))
+            add_rocket_roar(deluge, intensity=0.54, crackle_amt=0.22)
+            add_cinema_boom(6.2, amp=0.94, freq=42.0, decay=1.05)     # 21-engine ignition shockwave!
+            add_pyro_bang(8.2, amp=0.86, freq=95.0, decay=0.28)       # Hold-down clamp release at T_LIFTOFF = 8.2s!
+            ign_burst = np.exp(-np.maximum(0.0, t - 6.2) / 0.65) * (t >= 6.2)
+            maxq_boost = np.clip((t - 11.2) / 1.6, 0.0, 1.0) * (1.0 - np.clip((t - 16.5) / 1.8, 0.0, 1.0)) * 0.28
+            roar_env = np.clip((t - 6.2) / 0.45, 0.0, 1.0) * (1.0 - np.clip((t - 26.0) / 1.0, 0.0, 1.0))
+            add_rocket_roar(roar_env + ign_burst * 0.45 + maxq_boost, intensity=0.84, crackle_amt=0.68)
+            add_pyro_bang(21.6, amp=0.92, freq=110.0)                 # Twin booster sep (T_STAGING = 21.6s)
+            add_gas_puff(21.7, 0.9, amp=0.46)
+            add_pyro_bang(23.4, amp=0.86, freq=185.0)                 # Fairing jettison (T_FAIRING = 23.4s)
+            stage2 = np.clip((t - 25.0) / 0.8, 0.0, 1.0) * (1.0 - np.clip((t - 32.4) / 0.6, 0.0, 1.0))
+            add_rocket_roar(stage2, intensity=0.56, crackle_amt=0.22) # Continuous LEO 2nd-stage thrust
+            add_radio_squelch(27.6, freq=1340.0, amp=0.32)
         elif shot_id == "shot1_5":
-            # Pre-burn RCS -> TLI burn -> pyro separation -> RCS coast & solar wing deployment -> telemetry confirmation
-            add_space_bed(0.0, duration, amp=0.18)
-            add_gas_puff(0.3, 0.55, amp=0.38)
-            add_radio_squelch(1.1, freq=1240.0, amp=0.28)
-            burn = np.clip((t - 1.8) / 0.65, 0.0, 1.0) * (1.0 - np.clip((t - 11.6) / 0.8, 0.0, 1.0))
-            add_rocket_roar(burn, intensity=0.80, crackle_amt=0.34)
-            add_pyro_bang(12.2, amp=0.88, freq=160.0)
-            add_gas_puff(13.0, 0.95, amp=0.46)
-            add_servo_whir(14.8, dur=3.4, f0=190.0, f1=340.0, amp=0.34)
-            add_metal_latch(18.2, amp=0.64)
-            add_radio_squelch(16.0, freq=1320.0, amp=0.30)
-            add_gas_puff(19.6, 0.75, amp=0.40)
-            add_gas_puff(22.0, 0.65, amp=0.36)
+            # Frame-synced: LEO coast RCS (0-5.2s) -> TLI ignition & burn (5.25-12.0s) -> Stage sep bolt (13.4s) -> coast & solar wings
+            add_space_bed(0.0, duration, amp=0.20)
+            for pt in [0.8, 2.4, 4.0]:
+                add_gas_puff(pt, 0.55, amp=0.44)
+            add_radio_squelch(4.5, freq=1240.0, amp=0.30)
+            add_cinema_boom(5.25, amp=0.86, freq=48.0, decay=0.75)    # T_TLI_START = 5.25s ignition thump!
+            burn = np.clip((t - 5.25) / 0.45, 0.0, 1.0) * (1.0 - np.clip((t - 12.0) / 0.6, 0.0, 1.0))
+            add_rocket_roar(burn, intensity=0.86, crackle_amt=0.38)   # Full TLI burn (5.25 - 12.0s)
+            add_pyro_bang(13.4, amp=0.90, freq=155.0)                 # T_SEP_BOLT = 13.4s stage separation!
+            add_metal_latch(13.55, amp=0.72)
+            add_gas_puff(14.0, 0.95, amp=0.48)
+            add_radio_squelch(15.2, freq=1320.0, amp=0.32)
+            add_servo_whir(16.8, dur=3.4, f0=190.0, f1=340.0, amp=0.36)
+            add_metal_latch(20.2, amp=0.68)
+            add_gas_puff(21.4, 0.75, amp=0.42)
+            add_radio_squelch(22.2, freq=1420.0, amp=0.30)
         elif shot_id == "shot2":
-            # Pre-burn attitude RCS -> LOI retro-burn -> solar array deployment servo & lock -> orbital coast RCS
-            add_space_bed(0.0, duration, amp=0.18)
-            add_gas_puff(0.5, 0.55, amp=0.38)
-            add_gas_puff(2.2, 0.55, amp=0.42)
-            add_gas_puff(4.0, 0.55, amp=0.42)
-            add_radio_squelch(4.3, freq=1280.0, amp=0.28)
-            loi = np.clip((t - 5.0) / 0.8, 0.0, 1.0) * (1.0 - np.clip((t - 19.2) / 1.0, 0.0, 1.0))
-            add_rocket_roar(loi, intensity=0.84, crackle_amt=0.30)
-            add_servo_whir(19.6, dur=2.8, f0=210.0, f1=380.0, amp=0.36) # Solar wings unfolding
-            add_metal_latch(21.2, amp=0.72)                             # Solar wings deploy latch
-            add_radio_squelch(22.6, freq=1420.0, amp=0.30)
-            add_gas_puff(24.4, 0.65, amp=0.38)
-            add_gas_puff(26.4, 0.60, amp=0.34)
+            # Frame-synced: Lunar approach (0-8.4s) -> RCS flip alignment (8.4-13.5s) -> LOI retro-burn (14.05-19.8s) -> Solar wings (21.0s)
+            add_space_bed(0.0, duration, amp=0.20)
+            add_radio_squelch(2.2, freq=1220.0, amp=0.28)
+            add_gas_puff(4.8, 0.55, amp=0.40)
+            for pt in [8.4, 9.8, 11.4, 12.8]:                         # T_RCS_ALIGN = 8.4s attitude flip!
+                add_gas_puff(pt, 0.52, amp=0.46)
+            add_radio_squelch(13.3, freq=1280.0, amp=0.30)
+            add_cinema_boom(14.05, amp=0.84, freq=48.0, decay=0.70)   # T_LOI_START = 14.05s ignition!
+            loi = np.clip((t - 14.05) / 0.45, 0.0, 1.0) * (1.0 - np.clip((t - 19.8) / 0.65, 0.0, 1.0))
+            add_rocket_roar(loi, intensity=0.88, crackle_amt=0.34)    # Full LOI retro-burn (14.05 - 19.8s)
+            add_servo_whir(21.0, dur=3.2, f0=210.0, f1=380.0, amp=0.38) # T_SOLAR_OPEN = 21.0s!
+            add_metal_latch(24.2, amp=0.74)
+            add_radio_squelch(24.8, freq=1420.0, amp=0.32)
+            add_gas_puff(25.8, 0.65, amp=0.38)
         elif shot_id == "shot3":
-            # Night launch: crisp LOX hiss + T-3..T-0 countdown -> 21-engine night liftoff -> staging + LES + 2nd stage sustain
-            add_gas_puff(0.05, 3.6, amp=0.38)
+            # Frame-synced night launch: LOX hiss + arm retract (2.2s) + T-3..T-0 -> 21-engine ignition (3.6s)
+            # -> clamp release liftoff bang (5.2s) -> Max-Q roar (8.5-12.5s) -> staging (14.5s) -> LES (16.0s) -> LEO burn (17.8-22s)
+            add_gas_puff(0.05, 3.6, amp=0.42)
+            add_metal_latch(2.2, amp=0.60)
             for bt in [0.6, 1.6, 2.6]:
-                add_radio_beep(bt, freq=1000.0, dur=0.11, amp=0.36)
-            add_radio_beep(3.6, freq=1520.0, dur=0.22, amp=0.42) # T-0 IGNITION!
-            add_cinema_boom(3.6, amp=0.92, freq=44.0, decay=0.90)
-            ign_burst = np.exp(-np.maximum(0.0, t - 3.6) / 0.45) * (t >= 3.6)
-            roar_env = np.clip((t - 3.6) / 0.50, 0.0, 1.0) * (1.0 - np.clip((t - 17.5) / 1.0, 0.0, 1.0))
-            add_rocket_roar(roar_env + ign_burst * 0.44, intensity=0.78, crackle_amt=0.65)
-            add_pyro_bang(14.5, amp=0.90, freq=115.0)
-            add_pyro_bang(16.0, amp=0.84, freq=200.0)
-            stage2 = np.clip((t - 16.8) / 0.6, 0.0, 1.0) * (1.0 - np.clip((t - 21.4) / 0.6, 0.0, 1.0))
-            add_rocket_roar(stage2, intensity=0.48, crackle_amt=0.20)
-            add_metal_latch(18.5, amp=0.68)
-            add_radio_squelch(19.4, freq=1380.0, amp=0.28)
+                add_radio_beep(bt, freq=1000.0, dur=0.11, amp=0.38)
+            add_radio_beep(3.6, freq=1520.0, dur=0.24, amp=0.45)      # T_IGNITION = 3.6s!
+            deluge = np.clip((t - 2.6) / 1.0, 0.0, 1.0) * (1.0 - np.clip((t - 4.0) / 0.5, 0.0, 1.0))
+            add_rocket_roar(deluge, intensity=0.52, crackle_amt=0.20)
+            add_cinema_boom(3.6, amp=0.95, freq=42.0, decay=0.95)     # 21-engine night ignition shockwave!
+            add_pyro_bang(5.2, amp=0.88, freq=95.0, decay=0.26)       # Hold-down clamp release at T_LIFTOFF = 5.2s!
+            ign_burst = np.exp(-np.maximum(0.0, t - 3.6) / 0.55) * (t >= 3.6)
+            maxq_boost = np.clip((t - 8.2) / 1.2, 0.0, 1.0) * (1.0 - np.clip((t - 12.2) / 1.4, 0.0, 1.0)) * 0.28
+            roar_env = np.clip((t - 3.6) / 0.42, 0.0, 1.0) * (1.0 - np.clip((t - 17.6) / 0.8, 0.0, 1.0))
+            add_rocket_roar(roar_env + ign_burst * 0.46 + maxq_boost, intensity=0.86, crackle_amt=0.70)
+            add_pyro_bang(14.5, amp=0.92, freq=115.0)                 # T_STAGING = 14.5s!
+            add_gas_puff(14.6, 0.8, amp=0.46)
+            add_pyro_bang(16.0, amp=0.86, freq=200.0)                 # T_FAIRING/LES = 16.0s!
+            stage2 = np.clip((t - 17.0) / 0.6, 0.0, 1.0) * (1.0 - np.clip((t - 21.5) / 0.5, 0.0, 1.0))
+            add_rocket_roar(stage2, intensity=0.56, crackle_amt=0.22)
+            add_metal_latch(18.5, amp=0.70)
+            add_radio_squelch(19.5, freq=1380.0, amp=0.32)
         elif shot_id == "shot3_5":
             # Pressurized Mengzhou cabin life-support + console telemetry pings + RCS micro-taps + radio squelch
             add_cabin_hum(0.0, duration, amp=0.36)
