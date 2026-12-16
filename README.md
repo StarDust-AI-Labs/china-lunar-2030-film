@@ -1,5 +1,7 @@
 # 2030 中国载人登月 · 3D 电影级交互短片工程（China 2030 Crewed Lunar Landing）
 
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/StarDust-AI-Labs/china-lunar-2030-film/blob/main/colab_render.ipynb) **一键云端 GPU 渲染（直存 Google Drive + 自动断电省积分）**
 基于 Three.js 构建的中国 2030 年前载人登月官方任务架构（**“两次发射、环月对接”**）IMAX 2.39:1 宽银幕 3D 实时渲染工程，全片共 9 幕、总时长 228 秒（纯物理音效无背景音乐，方便自由配乐）。
 
 ## 目录结构

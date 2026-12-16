@@ -2146,7 +2146,7 @@
           elBeatTag.textContent = '380,000 KM TRANS-LUNAR COAST';
           elBeatText.textContent = '告别蔚蓝 · 剑指广寒';
         }
-        elTitleOverlay.style.opacity = titleOp.toFixed(3);
+        elTitleOverlay.style.opacity = Math.min(1, Math.max(0, titleOp) * 3.2).toFixed(3);
 
         elScrubber.value = t.toFixed(2);
         elTimeReadout.textContent = `${t.toFixed(1).padStart(4, '0')} / ${DURATION.toFixed(1)}s`;
