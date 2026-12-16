@@ -492,19 +492,35 @@
       serviceMod = new THREE.Group();
       root.add(serviceMod);
 
-      const smBody = new THREE.Mesh(new THREE.CylinderGeometry(2.12, 2.12, 3.95, 36), whiteHullMat);
+      const smBody = new THREE.Mesh(new THREE.CylinderGeometry(2.12, 2.12, 3.95, 36), [whiteHullMat, darkMetalMat, darkMetalMat]);
       smBody.position.y = -2.25;
       smBody.castShadow = true; smBody.receiveShadow = true;
       serviceMod.add(smBody);
 
-      const smRadiator = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, 1.55, 36), radiatorMat);
+      const smRadiator = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, 1.55, 36, 1, true), radiatorMat);
       smRadiator.position.y = -3.15;
       serviceMod.add(smRadiator);
 
-      // Main orbital maneuvering engine bell
-      const smEngine = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.86, 1.05, 24, 1, true), darkMetalMat);
-      smEngine.position.y = -4.65;
+      // Aft titanium structural bulkhead skirt + 4 vernier thruster pods
+      const aftBulkhead = new THREE.Mesh(new THREE.CylinderGeometry(2.08, 1.82, 0.34, 36), darkMetalMat);
+      aftBulkhead.position.y = -4.34;
+      serviceMod.add(aftBulkhead);
+      for (let k = 0; k < 4; k++) {
+        const ka = k * Math.PI / 2 + Math.PI / 4;
+        const vern = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.22, 0.32, 14), darkMetalMat);
+        vern.position.set(Math.cos(ka) * 1.38, -4.55, Math.sin(ka) * 1.38);
+        serviceMod.add(vern);
+      }
+
+      // Main orbital maneuvering engine bell (double-sided niobium-titanium alloy + inner dark throat)
+      const smBellMat = darkMetalMat.clone();
+      smBellMat.side = THREE.DoubleSide;
+      const smEngine = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.94, 1.22, 28, 1, true), smBellMat);
+      smEngine.position.y = -4.96;
       serviceMod.add(smEngine);
+      const smThroat = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.22, 20), new THREE.MeshStandardMaterial({ color: 0x11151d, roughness: 0.4, metalness: 0.9 }));
+      smThroat.position.y = -4.42;
+      serviceMod.add(smThroat);
 
       // Twin 4-panel solar wings
       for (const side of [-1, 1]) {
@@ -1195,6 +1211,14 @@
 /* === COMMERCIAL_SUBTITLE_SAFE_ZONE_END === */
 
   </style>
+
+    <script>
+      if (new URLSearchParams(window.location.search).get('render') === '1') {
+        const st = document.createElement('style');
+        st.textContent = '#audio-prompt, #btn-audio, .audio-prompt, .controls, #controls { display: none !important; opacity: 0 !important; visibility: hidden !important; }';
+        document.head.appendChild(st);
+      }
+    </script>
 </head>
 <body class="cinema-wide hud-hidden">
   <div id="viewport"></div>
@@ -1636,7 +1660,7 @@
       const earthMesh = new THREE.Mesh(new THREE.SphereGeometry(56, 64, 48), earthShaderMat);
       earthMesh.rotation.set(0.45, 1.85, -0.2);
       earthGroup.add(earthMesh);
-      earthGroup.position.set(-1080, 480, -4800);
+      earthGroup.position.set(-1080, 210, -4800);
       scene.add(earthGroup);
 
       // Subtle Grazing Anamorphic Sun-Rim Corona peeking behind the sunlit left lunar limb
@@ -2009,7 +2033,7 @@
           elBeatTag.textContent = '200 KM CIRCULAR LUNAR ORBIT // STANDING BY';
           elBeatText.textContent = '太阳翼展开 · 静候“梦舟”载人飞船';
         }
-        elTitleOverlay.style.opacity = titleOp.toFixed(3);
+        elTitleOverlay.style.opacity = Math.min(1, Math.max(0, titleOp) * 3.2).toFixed(3);
 
         elScrubber.value = t.toFixed(2);
         elTimeReadout.textContent = `${t.toFixed(1).padStart(4, '0')} / ${DURATION.toFixed(1)}s`;

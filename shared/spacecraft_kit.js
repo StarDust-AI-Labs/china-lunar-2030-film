@@ -483,19 +483,35 @@
       serviceMod = new THREE.Group();
       root.add(serviceMod);
 
-      const smBody = new THREE.Mesh(new THREE.CylinderGeometry(2.12, 2.12, 3.95, 36), whiteHullMat);
+      const smBody = new THREE.Mesh(new THREE.CylinderGeometry(2.12, 2.12, 3.95, 36), [whiteHullMat, darkMetalMat, darkMetalMat]);
       smBody.position.y = -2.25;
       smBody.castShadow = true; smBody.receiveShadow = true;
       serviceMod.add(smBody);
 
-      const smRadiator = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, 1.55, 36), radiatorMat);
+      const smRadiator = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, 1.55, 36, 1, true), radiatorMat);
       smRadiator.position.y = -3.15;
       serviceMod.add(smRadiator);
 
-      // Main orbital maneuvering engine bell
-      const smEngine = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.86, 1.05, 24, 1, true), darkMetalMat);
-      smEngine.position.y = -4.65;
+      // Aft titanium structural bulkhead skirt + 4 vernier thruster pods
+      const aftBulkhead = new THREE.Mesh(new THREE.CylinderGeometry(2.08, 1.82, 0.34, 36), darkMetalMat);
+      aftBulkhead.position.y = -4.34;
+      serviceMod.add(aftBulkhead);
+      for (let k = 0; k < 4; k++) {
+        const ka = k * Math.PI / 2 + Math.PI / 4;
+        const vern = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.22, 0.32, 14), darkMetalMat);
+        vern.position.set(Math.cos(ka) * 1.38, -4.55, Math.sin(ka) * 1.38);
+        serviceMod.add(vern);
+      }
+
+      // Main orbital maneuvering engine bell (double-sided niobium-titanium alloy + inner dark throat)
+      const smBellMat = darkMetalMat.clone();
+      smBellMat.side = THREE.DoubleSide;
+      const smEngine = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.94, 1.22, 28, 1, true), smBellMat);
+      smEngine.position.y = -4.96;
       serviceMod.add(smEngine);
+      const smThroat = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.22, 20), new THREE.MeshStandardMaterial({ color: 0x11151d, roughness: 0.4, metalness: 0.9 }));
+      smThroat.position.y = -4.42;
+      serviceMod.add(smThroat);
 
       // Twin 4-panel solar wings
       for (const side of [-1, 1]) {
@@ -764,7 +780,7 @@
     const blueMat   = new THREE.MeshStandardMaterial({ color: 0x1e40af, roughness: 0.44, metalness: 0.18 });
     const darkMat   = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.52, metalness: 0.42 });
     const metalMat  = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.25, metalness: 0.85 });
-    const visorMat  = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.06, metalness: 0.92, envMapIntensity: 1.4 });
+    const visorMat  = new THREE.MeshStandardMaterial({ color: 0x1c2536, roughness: 0.24, metalness: 0.78, envMapIntensity: 1.0 });
     const skinMat   = new THREE.MeshStandardMaterial({ color: 0xd9ad88, roughness: 0.55 });
 
     // Torso with contoured chest, blue side panels & safety harness straps

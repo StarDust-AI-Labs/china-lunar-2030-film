@@ -257,6 +257,14 @@
   
 #cinema-brand, #subtitle-bar { display: none !important; }
 </style>
+
+    <script>
+      if (new URLSearchParams(window.location.search).get('render') === '1') {
+        const st = document.createElement('style');
+        st.textContent = '#audio-prompt, #btn-audio, .audio-prompt, .controls, #controls { display: none !important; opacity: 0 !important; visibility: hidden !important; }';
+        document.head.appendChild(st);
+      }
+    </script>
 </head>
 <body class="cinema-wide hud-hidden">
   <div id="stage"></div>
@@ -794,19 +802,35 @@
       serviceMod = new THREE.Group();
       root.add(serviceMod);
 
-      const smBody = new THREE.Mesh(new THREE.CylinderGeometry(2.12, 2.12, 3.95, 36), whiteHullMat);
+      const smBody = new THREE.Mesh(new THREE.CylinderGeometry(2.12, 2.12, 3.95, 36), [whiteHullMat, darkMetalMat, darkMetalMat]);
       smBody.position.y = -2.25;
       smBody.castShadow = true; smBody.receiveShadow = true;
       serviceMod.add(smBody);
 
-      const smRadiator = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, 1.55, 36), radiatorMat);
+      const smRadiator = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, 1.55, 36, 1, true), radiatorMat);
       smRadiator.position.y = -3.15;
       serviceMod.add(smRadiator);
 
-      // Main orbital maneuvering engine bell
-      const smEngine = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.86, 1.05, 24, 1, true), darkMetalMat);
-      smEngine.position.y = -4.65;
+      // Aft titanium structural bulkhead skirt + 4 vernier thruster pods
+      const aftBulkhead = new THREE.Mesh(new THREE.CylinderGeometry(2.08, 1.82, 0.34, 36), darkMetalMat);
+      aftBulkhead.position.y = -4.34;
+      serviceMod.add(aftBulkhead);
+      for (let k = 0; k < 4; k++) {
+        const ka = k * Math.PI / 2 + Math.PI / 4;
+        const vern = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.22, 0.32, 14), darkMetalMat);
+        vern.position.set(Math.cos(ka) * 1.38, -4.55, Math.sin(ka) * 1.38);
+        serviceMod.add(vern);
+      }
+
+      // Main orbital maneuvering engine bell (double-sided niobium-titanium alloy + inner dark throat)
+      const smBellMat = darkMetalMat.clone();
+      smBellMat.side = THREE.DoubleSide;
+      const smEngine = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.94, 1.22, 28, 1, true), smBellMat);
+      smEngine.position.y = -4.96;
       serviceMod.add(smEngine);
+      const smThroat = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.22, 20), new THREE.MeshStandardMaterial({ color: 0x11151d, roughness: 0.4, metalness: 0.9 }));
+      smThroat.position.y = -4.42;
+      serviceMod.add(smThroat);
 
       // Twin 4-panel solar wings
       for (const side of [-1, 1]) {
@@ -1518,9 +1542,18 @@
       terrain.receiveShadow = true;
       scene.add(terrain);
 
-      // Scattered angular lunar basalt rocks
-      const rockMat = new THREE.MeshStandardMaterial({ color: 0x6c717a, roughness: 0.96, metalness: 0.04, flatShading: true });
-      const rockGeo = new THREE.DodecahedronGeometry(1.0, 0);
+      // Scattered jagged dark volcanic lunar basalt rocks (authentic ~10% lunar albedo)
+      const rockMat = new THREE.MeshStandardMaterial({ color: 0x2c2f36, roughness: 0.97, metalness: 0.03, flatShading: true });
+      const rockGeo = new THREE.DodecahedronGeometry(1.0, 1);
+      {
+        const rp = rockGeo.attributes.position;
+        for (let k = 0; k < rp.count; k++) {
+          const vx = rp.getX(k), vy = rp.getY(k), vz = rp.getZ(k);
+          const n = 0.80 + 0.34 * Math.abs(Math.sin(vx * 5.3 + vy * 3.7 + vz * 7.1));
+          rp.setXYZ(k, vx * n, vy * n, vz * n);
+        }
+        rockGeo.computeVertexNormals();
+      }
       for (let i = 0; i < 65; i++) {
         const ang = (i * 2.39996) % (Math.PI * 2);
         const rad = 16 + Math.pow((i / 65), 0.72) * 145;
@@ -1805,16 +1838,16 @@
 
         const p = smootherstep(t / DURATION);
         // Reverent IMAX crane pull-back revealing Flag, Wangyu, Lanyue, Tansuo Rover & 4K Earthrise!
-        camera.fov = 34;
+        camera.fov = 36;
         camera.position.set(
-          THREE.MathUtils.lerp(11.8, 16.4, p),
-          THREE.MathUtils.lerp(2.45, 4.35, p),
-          THREE.MathUtils.lerp(15.0, 22.8, p)
+          THREE.MathUtils.lerp(12.6, 17.6, p),
+          THREE.MathUtils.lerp(2.9, 4.6, p),
+          THREE.MathUtils.lerp(16.8, 24.4, p)
         );
         camera.lookAt(
-          THREE.MathUtils.lerp(1.6, 0.4, p),
-          THREE.MathUtils.lerp(5.2, 6.2, p),
-          THREE.MathUtils.lerp(2.4, 1.2, p)
+          THREE.MathUtils.lerp(1.2, 0.2, p),
+          THREE.MathUtils.lerp(3.8, 4.5, p),
+          THREE.MathUtils.lerp(2.0, 1.0, p)
         );
         camera.updateProjectionMatrix();
 
