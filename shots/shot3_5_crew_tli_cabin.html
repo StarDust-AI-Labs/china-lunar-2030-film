@@ -914,7 +914,7 @@
     const blueMat   = new THREE.MeshStandardMaterial({ color: 0x1e40af, roughness: 0.44, metalness: 0.18 });
     const darkMat   = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.52, metalness: 0.42 });
     const metalMat  = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.25, metalness: 0.85 });
-    const visorMat  = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.06, metalness: 0.92, envMapIntensity: 1.4 });
+    const visorMat  = new THREE.MeshStandardMaterial({ color: 0x1c2536, roughness: 0.24, metalness: 0.78, envMapIntensity: 1.0 });
     const skinMat   = new THREE.MeshStandardMaterial({ color: 0xd9ad88, roughness: 0.55 });
 
     // Torso with contoured chest, blue side panels & safety harness straps
@@ -1134,7 +1134,7 @@
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.18;
+      renderer.toneMappingExposure = 1.00;
       renderer.outputEncoding = THREE.sRGBEncoding;
       wrap.appendChild(renderer.domElement);
 
@@ -1143,15 +1143,15 @@
       const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 2000);
 
       // Warm pressurized cabin interior lighting + cool cyan console glow
-      scene.add(new THREE.AmbientLight(0x162238, 0.24));
-      const cabinKey = new THREE.PointLight(0xffcfa0, 0.88, 14);
+      scene.add(new THREE.AmbientLight(0x131f33, 0.18));
+      const cabinKey = new THREE.PointLight(0xffd7b0, 0.62, 12);
       cabinKey.position.set(0, 2.3, 1.8);
       scene.add(cabinKey);
-      const consoleGlow = new THREE.PointLight(0x38bdf8, 2.25, 10);
-      const earthRim = new THREE.DirectionalLight(0x60a5fa, 1.25); earthRim.position.set(-1.5, 3.2, -6.0); scene.add(earthRim);
+      const consoleGlow = new THREE.PointLight(0x38bdf8, 0.85, 8);
+      const earthRim = new THREE.DirectionalLight(0x60a5fa, 0.68); earthRim.position.set(-1.5, 3.2, -6.0); scene.add(earthRim);
       consoleGlow.position.set(0, 0.75, 1.65);
       scene.add(consoleGlow);
-      const rimBlue = new THREE.DirectionalLight(0x7cc4ff, 0.85);
+      const rimBlue = new THREE.DirectionalLight(0x7cc4ff, 0.36);
       rimBlue.position.set(-4, 3, -6);
       scene.add(rimBlue);
 
@@ -1183,16 +1183,16 @@
       function makeQuiltedPanelTex() {
         const c = document.createElement('canvas'); c.width = 512; c.height = 512;
         const g = c.getContext('2d');
-        g.fillStyle = '#cfd7e3'; g.fillRect(0, 0, 512, 512);
+        g.fillStyle = '#475569'; g.fillRect(0, 0, 512, 512);
         // Stitched thermal-acoustic blanket squares (authentic Shenzhou/Mengzhou/ISS look)
         for (let y = 0; y < 512; y += 64) {
           for (let x = 0; x < 512; x += 64) {
             const grad = g.createRadialGradient(x + 32, y + 32, 6, x + 32, y + 32, 42);
-            grad.addColorStop(0, '#dde4ee');
-            grad.addColorStop(1, '#b6c1d1');
+            grad.addColorStop(0, '#64748b');
+            grad.addColorStop(1, '#3b475a');
             g.fillStyle = grad;
             g.fillRect(x + 2, y + 2, 60, 60);
-            g.strokeStyle = 'rgba(71,85,105,0.45)'; g.lineWidth = 2;
+            g.strokeStyle = 'rgba(15,23,42,0.68)'; g.lineWidth = 2.5;
             g.strokeRect(x + 1, y + 1, 62, 62);
             // Corner snap fastener stud
             g.fillStyle = '#64748b';
@@ -1245,7 +1245,7 @@
       const trimMat  = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.36, metalness: 0.78 });
       const railMat  = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.35, metalness: 0.55 });
       const seatMat  = new THREE.MeshStandardMaterial({ color: 0x182130, roughness: 0.62, metalness: 0.22 });
-      const padMat   = new THREE.MeshStandardMaterial({ color: 0x2d3b52, roughness: 0.72 });
+      const padMat   = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.78, metalness: 0.18 });
       const ledMat   = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
 
       // Closed pressurized cabin floor, angled side walls & curved upper ceiling
@@ -1286,7 +1286,7 @@
 
       // Authentic Recessed Armored Spacecraft Porthole (r = 0.48m, bolted bezel + deep metallic tunnel)
       const portholeGroup = new THREE.Group();
-      portholeGroup.position.set(0, 2.12, -1.92);
+      portholeGroup.position.set(0, 2.02, -1.92);
       const portBezel = new THREE.Mesh(new THREE.TorusGeometry(0.50, 0.085, 16, 36), trimMat);
       portholeGroup.add(portBezel);
       const portTunnel = new THREE.Mesh(
@@ -1320,20 +1320,20 @@
         new THREE.PlaneGeometry(0.92, 0.68),
         new THREE.MeshBasicMaterial({ map: makeAvionicsPanelTex('ECLSS // CABIN', ['O2  : 21.1 kPa', 'CAB : 101.2 kPa', 'CO2 : 0.04 %']) })
       );
-      avLeft.position.set(-1.32, 2.12, -1.84); scene.add(avLeft);
+      avLeft.position.set(-1.32, 2.08, -1.84); scene.add(avLeft);
 
       const avRight = new THREE.Mesh(
         new THREE.PlaneGeometry(0.92, 0.68),
         new THREE.MeshBasicMaterial({ map: makeAvionicsPanelTex('GNC // TLI-2030', ['VEL : 10.9 km/s', 'ALT : 186,400 km', 'TGT : LUNAR ORB']) })
       );
-      avRight.position.set(1.32, 2.12, -1.84); scene.add(avRight);
+      avRight.position.set(1.32, 2.08, -1.84); scene.add(avRight);
 
       // Chinese National Flag Emblem Plaque mounted above the armored porthole
       const flagPlaque = new THREE.Mesh(
         new THREE.PlaneGeometry(0.52, 0.33),
         new THREE.MeshStandardMaterial({ map: makeCabinFlagTex(), roughness: 0.55 })
       );
-      flagPlaque.position.set(0, 2.84, -1.84); scene.add(flagPlaque);
+      flagPlaque.position.set(0, 2.62, -1.82); scene.add(flagPlaque);
 
       // Blue Aerospace Grab Handrails on Bulkhead
       for (const hx of [-1.32, 1.32]) {
@@ -1390,8 +1390,8 @@
         new THREE.PlaneGeometry(2.35, 0.78),
         new THREE.MeshBasicMaterial({ map: holoTex, transparent: true, opacity: 0.92 })
       );
-      consolePanel.position.set(0, 0.56, 1.38);
-      consolePanel.rotation.x = -0.45;
+      consolePanel.position.set(0, 0.40, 1.48);
+      consolePanel.rotation.x = -0.68;
       scene.add(consolePanel);
 
       const elTitle = document.getElementById('film-title-overlay');

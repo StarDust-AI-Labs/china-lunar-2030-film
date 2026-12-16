@@ -2888,8 +2888,8 @@
         engineFlareSprite.scale.set(fScale, fScale * 0.85, 1);
 
         const leoFade = 1.0 - THREE.MathUtils.smoothstep(t, T_LEO - 0.6, T_LEO + 0.2);
-        anamorphicMat.opacity = thrust * 0.56 * (1.0 - kin.altNorm * 0.35) * leoFade;
-        anamorphicSprite.scale.set(190 + thrust * 150, 10 + thrust * 8, 1);
+        anamorphicMat.opacity = thrust * 0.16 * (1.0 - kin.altNorm * 0.45) * leoFade;
+        anamorphicSprite.scale.set(95 + thrust * 75, 7 + thrust * 5, 1);
 
         // Twin 5m CBC Booster Separation at T_STAGING (19.6s)
         const sepDt = Math.max(0, t - T_STAGING);

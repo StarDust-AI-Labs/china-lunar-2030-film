@@ -780,7 +780,7 @@
     const blueMat   = new THREE.MeshStandardMaterial({ color: 0x1e40af, roughness: 0.44, metalness: 0.18 });
     const darkMat   = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.52, metalness: 0.42 });
     const metalMat  = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.25, metalness: 0.85 });
-    const visorMat  = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.06, metalness: 0.92, envMapIntensity: 1.4 });
+    const visorMat  = new THREE.MeshStandardMaterial({ color: 0x1c2536, roughness: 0.24, metalness: 0.78, envMapIntensity: 1.0 });
     const skinMat   = new THREE.MeshStandardMaterial({ color: 0xd9ad88, roughness: 0.55 });
 
     // Torso with contoured chest, blue side panels & safety harness straps

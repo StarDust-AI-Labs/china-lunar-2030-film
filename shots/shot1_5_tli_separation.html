@@ -1625,14 +1625,14 @@
             float surfNdl = mix(ndlTerrain, ndlMacro, oceanMask * 0.75);
             vec3 landOcean = dayCol * 1.18 * (0.03 + 1.12 * max(surfNdl, 0.0)) * cloudShadow + vec3(0.92, 0.96, 1.0) * spec;
             vec3 cloudLit = vec3(0.94, 0.96, 1.0) * (0.04 + 1.08 * max(ndlMacro, 0.0));
-            vec3 litSurface = mix(landOcean, cloudLit, clouds * 0.84);
+            vec3 litSurface = mix(landOcean * vec3(0.84, 0.94, 1.14), cloudLit * 0.88, clouds * 0.60);
             vec3 darkSurface = nightCol * (1.0 - clouds * 0.78) + vec3(0.002, 0.004, 0.010);
 
             // Crisp Rayleigh blue atmospheric scattering hugging the curved limb
             float fresnel = pow(1.0 - max(dot(nMacro, v), 0.0), 3.8);
             vec3 atmoRim = vec3(0.14, 0.56, 1.0) * fresnel * (0.18 + 1.25 * dayMask);
 
-            vec3 finalCol = mix(darkSurface, litSurface * vec3(0.94, 0.98, 1.06), dayMask) + atmoRim;
+            vec3 finalCol = mix(darkSurface, litSurface * vec3(0.86, 0.94, 1.08), dayMask) + atmoRim * 1.15;
             finalCol = pow(max(finalCol, vec3(0.0)), vec3(1.0 / 2.2));
             gl_FragColor = vec4(finalCol, 1.0);
           }
@@ -1669,7 +1669,7 @@
       });
       earthGroup.add(new THREE.Mesh(new THREE.SphereGeometry(EARTH_R * 1.016, 96, 64), atmoMat));
       earthGroup.position.set(-480, -2190, -1620);
-      earthGroup.rotation.set(0.76, 1.32, -0.20);
+      earthGroup.rotation.set(0.24, 2.42, -0.15);
       scene.add(earthGroup);
 
       // Distant glowing silver Moon ahead in the deep sky (visual destination for TLI!)
@@ -1853,15 +1853,15 @@
           varying vec2 vUv; varying vec3 vNorm; varying vec3 vView;
           void main() {
             float down = 1.0 - vUv.y;
-            float edge = pow(abs(dot(normalize(vNorm), normalize(vView))), 1.55);
+            float edge = pow(abs(dot(normalize(vNorm), normalize(vView))), 2.65);
             float mach = 0.86 + 0.14 * sin(down * 34.0 - uTime * 56.0);
             float coreHot = exp(-down * 6.5);
-            float fade = pow(1.0 - down, 1.85) * smoothstep(0.0, 0.018, down);
+            float fade = pow(1.0 - down, 2.75) * smoothstep(0.0, 0.025, down);
             vec3 col = mix(vec3(1.0, 0.99, 0.96), vec3(0.42, 0.82, 1.0), smoothstep(0.02, 0.26, down));
             col = mix(col, vec3(0.44, 0.50, 1.0), smoothstep(0.26, 0.82, down));
             col += vec3(0.55, 0.78, 1.0) * coreHot;
-            float alpha = fade * (0.22 + 0.78 * edge) * mach * uIntensity * 0.72;
-            gl_FragColor = vec4(col * 1.18, clamp(alpha, 0.0, 1.0));
+            float alpha = fade * edge * mach * uIntensity * 0.44;
+            gl_FragColor = vec4(col * 0.95, clamp(alpha, 0.0, 0.88));
           }
         `
       });
@@ -1883,7 +1883,7 @@
             float flicker = 0.92 + 0.08 * sin(down * 42.0 - uTime * 68.0);
             float fade = pow(1.0 - down, 2.2) * smoothstep(0.0, 0.02, down);
             vec3 col = mix(vec3(1.0, 0.98, 0.94), vec3(0.58, 0.88, 1.0), smoothstep(0.0, 0.65, down));
-            gl_FragColor = vec4(col * 1.25, clamp(fade * flicker * uIntensity * 0.62, 0.0, 1.0));
+            gl_FragColor = vec4(col * 1.02, clamp(fade * flicker * uIntensity * 0.36, 0.0, 0.85));
           }
         `
       });
