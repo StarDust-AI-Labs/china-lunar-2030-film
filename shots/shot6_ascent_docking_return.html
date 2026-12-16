@@ -190,6 +190,14 @@
 /* === COMMERCIAL_SUBTITLE_SAFE_ZONE_END === */
 
   </style>
+
+    <script>
+      if (new URLSearchParams(window.location.search).get('render') === '1') {
+        const st = document.createElement('style');
+        st.textContent = '#audio-prompt, #btn-audio, .audio-prompt, .controls, #controls { display: none !important; opacity: 0 !important; visibility: hidden !important; }';
+        document.head.appendChild(st);
+      }
+    </script>
 </head>
 <body class="cinema-wide hud-hidden">
   <div id="stage"></div>
@@ -718,19 +726,35 @@
       serviceMod = new THREE.Group();
       root.add(serviceMod);
 
-      const smBody = new THREE.Mesh(new THREE.CylinderGeometry(2.12, 2.12, 3.95, 36), whiteHullMat);
+      const smBody = new THREE.Mesh(new THREE.CylinderGeometry(2.12, 2.12, 3.95, 36), [whiteHullMat, darkMetalMat, darkMetalMat]);
       smBody.position.y = -2.25;
       smBody.castShadow = true; smBody.receiveShadow = true;
       serviceMod.add(smBody);
 
-      const smRadiator = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, 1.55, 36), radiatorMat);
+      const smRadiator = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, 1.55, 36, 1, true), radiatorMat);
       smRadiator.position.y = -3.15;
       serviceMod.add(smRadiator);
 
-      // Main orbital maneuvering engine bell
-      const smEngine = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.86, 1.05, 24, 1, true), darkMetalMat);
-      smEngine.position.y = -4.65;
+      // Aft titanium structural bulkhead skirt + 4 vernier thruster pods
+      const aftBulkhead = new THREE.Mesh(new THREE.CylinderGeometry(2.08, 1.82, 0.34, 36), darkMetalMat);
+      aftBulkhead.position.y = -4.34;
+      serviceMod.add(aftBulkhead);
+      for (let k = 0; k < 4; k++) {
+        const ka = k * Math.PI / 2 + Math.PI / 4;
+        const vern = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.22, 0.32, 14), darkMetalMat);
+        vern.position.set(Math.cos(ka) * 1.38, -4.55, Math.sin(ka) * 1.38);
+        serviceMod.add(vern);
+      }
+
+      // Main orbital maneuvering engine bell (double-sided niobium-titanium alloy + inner dark throat)
+      const smBellMat = darkMetalMat.clone();
+      smBellMat.side = THREE.DoubleSide;
+      const smEngine = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.94, 1.22, 28, 1, true), smBellMat);
+      smEngine.position.y = -4.96;
       serviceMod.add(smEngine);
+      const smThroat = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.22, 20), new THREE.MeshStandardMaterial({ color: 0x11151d, roughness: 0.4, metalness: 0.9 }));
+      smThroat.position.y = -4.42;
+      serviceMod.add(smThroat);
 
       // Twin 4-panel solar wings
       for (const side of [-1, 1]) {
@@ -1733,17 +1757,17 @@
       const cordMat  = new THREE.LineBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.7 });
 
       for (let i = 0; i < 3; i++) {
-        const a = i * (Math.PI * 2 / 3) + 0.35;
-        const cx = Math.cos(a) * 6.8, cy = 19.5, cz = Math.sin(a) * 6.8;
-        const canopy = new THREE.Mesh(new THREE.SphereGeometry(5.2, 28, 16, 0, Math.PI*2, 0, Math.PI*0.48), chuteMat);
+        const a = i * (Math.PI * 2 / 3) + 0.52;
+        const cx = Math.cos(a) * 7.6, cy = 15.8, cz = Math.sin(a) * 7.6;
+        const canopy = new THREE.Mesh(new THREE.SphereGeometry(4.35, 32, 18, 0, Math.PI*2, 0, Math.PI*0.48), chuteMat);
         canopy.position.set(cx, cy, cz);
-        canopy.rotation.z = -Math.cos(a) * 0.24;
-        canopy.rotation.x = Math.sin(a) * 0.24;
+        canopy.rotation.z = -Math.cos(a) * 0.28;
+        canopy.rotation.x = Math.sin(a) * 0.28;
         chuteStack.add(canopy);
         // Suspension risers
-        for (let r = 0; r < 6; r++) {
-          const ra = r * (Math.PI * 2 / 6);
-          const pts = [new THREE.Vector3(0, 1.45, 0), new THREE.Vector3(cx + Math.cos(ra)*4.9, cy + 0.2, cz + Math.sin(ra)*4.9)];
+        for (let r = 0; r < 8; r++) {
+          const ra = r * (Math.PI * 2 / 8);
+          const pts = [new THREE.Vector3(0, 1.45, 0), new THREE.Vector3(cx + Math.cos(ra)*4.1, cy + 0.2, cz + Math.sin(ra)*4.1)];
           chuteStack.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), cordMat));
         }
       }
@@ -1878,9 +1902,9 @@
           chuteStack.rotation.z = Math.sin(t * 1.1) * 0.05;
           sfxInt = 0.22; sfxFreq = 180;
 
-          camera.fov = 36;
-          camera.position.set(THREE.MathUtils.lerp(36, 44, p), THREE.MathUtils.lerp(18, -8, p), THREE.MathUtils.lerp(42, 50, p));
-          camera.lookAt(0, chuteStack.position.y + 6.8, 0);
+          camera.fov = 40;
+          camera.position.set(THREE.MathUtils.lerp(44, 52, p), THREE.MathUtils.lerp(20, -4, p), THREE.MathUtils.lerp(52, 60, p));
+          camera.lookAt(0, chuteStack.position.y + 8.6, 0);
           elPhase.textContent = 'MAIN CHUTES · HOME';
           elVel.textContent = '7.2 m/s';
         }

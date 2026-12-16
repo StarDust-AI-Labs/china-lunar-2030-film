@@ -492,19 +492,35 @@
       serviceMod = new THREE.Group();
       root.add(serviceMod);
 
-      const smBody = new THREE.Mesh(new THREE.CylinderGeometry(2.12, 2.12, 3.95, 36), whiteHullMat);
+      const smBody = new THREE.Mesh(new THREE.CylinderGeometry(2.12, 2.12, 3.95, 36), [whiteHullMat, darkMetalMat, darkMetalMat]);
       smBody.position.y = -2.25;
       smBody.castShadow = true; smBody.receiveShadow = true;
       serviceMod.add(smBody);
 
-      const smRadiator = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, 1.55, 36), radiatorMat);
+      const smRadiator = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, 1.55, 36, 1, true), radiatorMat);
       smRadiator.position.y = -3.15;
       serviceMod.add(smRadiator);
 
-      // Main orbital maneuvering engine bell
-      const smEngine = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.86, 1.05, 24, 1, true), darkMetalMat);
-      smEngine.position.y = -4.65;
+      // Aft titanium structural bulkhead skirt + 4 vernier thruster pods
+      const aftBulkhead = new THREE.Mesh(new THREE.CylinderGeometry(2.08, 1.82, 0.34, 36), darkMetalMat);
+      aftBulkhead.position.y = -4.34;
+      serviceMod.add(aftBulkhead);
+      for (let k = 0; k < 4; k++) {
+        const ka = k * Math.PI / 2 + Math.PI / 4;
+        const vern = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.22, 0.32, 14), darkMetalMat);
+        vern.position.set(Math.cos(ka) * 1.38, -4.55, Math.sin(ka) * 1.38);
+        serviceMod.add(vern);
+      }
+
+      // Main orbital maneuvering engine bell (double-sided niobium-titanium alloy + inner dark throat)
+      const smBellMat = darkMetalMat.clone();
+      smBellMat.side = THREE.DoubleSide;
+      const smEngine = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.94, 1.22, 28, 1, true), smBellMat);
+      smEngine.position.y = -4.96;
       serviceMod.add(smEngine);
+      const smThroat = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.22, 20), new THREE.MeshStandardMaterial({ color: 0x11151d, roughness: 0.4, metalness: 0.9 }));
+      smThroat.position.y = -4.42;
+      serviceMod.add(smThroat);
 
       // Twin 4-panel solar wings
       for (const side of [-1, 1]) {
@@ -1320,6 +1336,14 @@
 /* === COMMERCIAL_SUBTITLE_SAFE_ZONE_END === */
 
   </style>
+
+    <script>
+      if (new URLSearchParams(window.location.search).get('render') === '1') {
+        const st = document.createElement('style');
+        st.textContent = '#audio-prompt, #btn-audio, .audio-prompt, .controls, #controls { display: none !important; opacity: 0 !important; visibility: hidden !important; }';
+        document.head.appendChild(st);
+      }
+    </script>
 </head>
 <body class="cinema-wide hud-hidden">
   <div id="viewport"></div>
@@ -1668,12 +1692,11 @@
 
             if (h < 0.0) sunsetSky = mix(sunsetSky, lowerMist, smoothstep(0.0, -0.10, h));
 
-            // Golden Mie halo + low setting sun disk
-            float sunAmt = max(dot(dir, uSunDir), 0.0);
-            vec3 mieBroad = vec3(1.0, 0.48, 0.22) * pow(sunAmt, 7.0) * 0.55;
-            vec3 mieTight = vec3(1.0, 0.78, 0.45) * pow(sunAmt, 42.0) * 0.85;
-            vec3 sunDisk  = vec3(1.0, 0.94, 0.78) * smoothstep(0.9990, 0.99975, sunAmt) * 2.8;
-            sunsetSky += (mieBroad + mieTight) * (1.0 - uAltitude * 0.85) + sunDisk;
+            // Subtle cool lunar nightglow on coastal horizon + fiery orange rocket ignition bounce (NO daytime sun!)
+            float moonAmt = max(dot(dir, uSunDir), 0.0);
+            vec3 nightHorizonGlow = vec3(0.04, 0.08, 0.16) * pow(moonAmt, 6.0) * 0.26;
+            vec3 launchSkyBounce  = vec3(1.0, 0.42, 0.12) * uIgnitionGlow * exp(-abs(h - 0.05) * 4.2) * 0.58;
+            sunsetSky += (nightHorizonGlow + launchSkyBounce) * (1.0 - uAltitude * 0.90);
 
             vec3 spaceCol = vec3(0.002, 0.004, 0.01);
             vec3 limbCol  = vec3(0.06, 0.25, 0.68);
@@ -1715,7 +1738,7 @@
       scene.add(hemiLight);
 
       // Warm Golden-Hour Key Light (keeps CZ-10 white fuselage & red tower trusses crisp and sculptural)
-      const sunLight = new THREE.DirectionalLight(0xffbe82, 1.68);
+      const sunLight = new THREE.DirectionalLight(0xc8dcff, 1.05);
       sunLight.position.set(460, 195, 320);
       sunLight.castShadow = true;
       sunLight.shadow.mapSize.set(2048, 2048);
@@ -1730,7 +1753,7 @@
       scene.add(sunLight.target);
 
       // Dramatic Sunset Back-Rim Light aligned with the low setting sun over the South China Sea
-      const sunsetRimLight = new THREE.DirectionalLight(0xff7838, 1.25);
+      const sunsetRimLight = new THREE.DirectionalLight(0x6b9fff, 0.72);
       sunsetRimLight.position.set(140, 110, -760);
       scene.add(sunsetRimLight);
 
@@ -1799,23 +1822,21 @@
 
             float fresnel = pow(1.0 - max(dot(viewDir, n), 0.0), 4.2);
             vec3 deepWater = vec3(0.025, 0.075, 0.155);
-            vec3 sunsetRefl = vec3(0.76, 0.36, 0.34);
-            vec3 col = mix(deepWater, sunsetRefl, fresnel * 0.82);
+            vec3 nightRefl = vec3(0.032, 0.062, 0.132);
+            vec3 col = mix(deepWater * 0.36, nightRefl, fresnel * 0.76);
 
-            // Molten golden-hour sun-path glitter highway across the South China Sea
+            // Subtle cool silver starlight/moonlight shimmer on midnight South China Sea
             vec3 hSun = normalize(uSunDir + viewDir);
-            float sunSpec = pow(max(dot(n, hSun), 0.0), 220.0);
-            float sunMid  = pow(max(dot(n, hSun), 0.0), 34.0);
-            float sunWide = pow(max(dot(n, hSun), 0.0), 9.0);
-            col += vec3(1.0, 0.72, 0.36) * sunSpec * 3.4;
-            col += vec3(1.0, 0.48, 0.24) * sunMid * 0.65;
-            col += vec3(0.72, 0.28, 0.24) * sunWide * 0.22;
+            float moonSpec = pow(max(dot(n, hSun), 0.0), 180.0);
+            float moonWide = pow(max(dot(n, hSun), 0.0), 18.0);
+            col += vec3(0.32, 0.48, 0.72) * moonSpec * 0.42;
+            col += vec3(0.08, 0.14, 0.26) * moonWide * 0.16;
 
             // Subtle shoreline surf foam along the curved beach shelf
             float shoreD = length(vWorldPos.xz - vec2(-210.0, 120.0));
             float surfBand = exp(-pow((shoreD - 455.0) * 0.085, 2.0));
             float wavePulse = 0.55 + 0.45 * sin(shoreD * 0.35 - uTime * 2.4 + w1 * 2.0);
-            col = mix(col, vec3(0.88, 0.72, 0.64), surfBand * wavePulse * 0.42);
+            col = mix(col, vec3(0.24, 0.32, 0.44), surfBand * wavePulse * 0.35);
 
             // Rocket engine ignition reflection on water
             vec3 toEng = uEnginePos - vWorldPos;
@@ -1828,7 +1849,7 @@
             // Warm rose-violet twilight horizon blend
             float camDist = length(cameraPosition - vWorldPos);
             float fogF = 1.0 - exp(-camDist * 0.00022);
-            vec3 horizMist = mix(vec3(0.34, 0.22, 0.30), vec3(0.74, 0.38, 0.28), pow(max(dot(-viewDir, uSunDir), 0.0), 2.5));
+            vec3 horizMist = mix(vec3(0.012, 0.022, 0.048), vec3(0.22, 0.09, 0.03), clamp(uEngineIntensity * 0.55, 0.0, 1.0));
             col = mix(col, horizMist, clamp(fogF, 0.0, 0.88));
             gl_FragColor = vec4(col, 1.0);
           }
