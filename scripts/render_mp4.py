@@ -39,6 +39,7 @@ import socketserver
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import wave
@@ -480,114 +481,132 @@ def render_single_shot(
 ):
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
     total_frames = max(1, int(math.ceil(duration * fps)))
-    url = f"{base_url}/{rel_path}"
+    url = f"{base_url}/{rel_path}?render=1"
 
-    print(f"\n[渲染开始] {title}")
-    print(f"  源文件 : {rel_path}")
-    print(f"  分辨率 : {width}x{height} @ {fps}fps | 时长 {duration:.1f}s ({total_frames} 帧) | 音轨: {'AAC 192k' if with_audio else '静音'}")
-    print(f"  输出至 : {out_mp4}")
+    print(f"\n[渲染开始] {title}", flush=True)
+    print(f"  源文件 : {rel_path}", flush=True)
+    print(f"  分辨率 : {width}x{height} @ {fps}fps | 时长 {duration:.1f}s ({total_frames} 帧) | 音轨: {'AAC 192k' if with_audio else '静音'}", flush=True)
+    print(f"  输出至 : {out_mp4}", flush=True)
 
-    tmp_wav: Optional[Path] = None
-    if with_audio:
-        tmp_wav = out_mp4.with_suffix(".tmp.wav")
-        synthesize_shot_audio_wav(shot_id, duration, tmp_wav)
+    with tempfile.TemporaryDirectory(prefix=f"lunar_{shot_id}_") as tmp_dir:
+        tmp_dir_path = Path(tmp_dir)
+        tmp_wav: Optional[Path] = None
+        if with_audio:
+            tmp_wav = tmp_dir_path / f"{shot_id}.tmp.wav"
+            synthesize_shot_audio_wav(shot_id, duration, tmp_wav)
+            print("  [1/3] 音效合成完成，正在启动无头渲染页面...", flush=True)
 
-    context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1)
-    page = context.new_page()
+        local_mp4 = tmp_dir_path / out_mp4.name
+        ffmpeg_log = tmp_dir_path / "ffmpeg.log"
 
-    if local_three_bytes is not None:
-        def fulfill_three(route):
-            route.fulfill(status=200, content_type="application/javascript", body=local_three_bytes)
-        page.route("**/*three*.js*", fulfill_three)
+        context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1)
+        page = context.new_page()
 
-    page.goto(url, wait_until="domcontentloaded", timeout=60000)
-    page.wait_for_function("() => typeof window.THREE !== 'undefined'", timeout=30000)
-    page.wait_for_selector("canvas", timeout=30000)
+        if local_three_bytes is not None:
+            def fulfill_three(route):
+                route.fulfill(status=200, content_type="application/javascript", body=local_three_bytes)
+            page.route("**/*three*.js*", fulfill_three)
 
-    hide_ui_for_cinema(page, hide_hud=hide_hud)
+        page.goto(url, wait_until="domcontentloaded", timeout=60000)
+        page.wait_for_function("() => typeof window.THREE !== 'undefined'", timeout=30000)
+        page.wait_for_selector("canvas", timeout=30000)
 
-    has_render_hook = page.evaluate("() => typeof window.__renderFrame === 'function'")
-    if not has_render_hook:
-        page.evaluate("() => window.postMessage({ type: 'REEL_PAUSE' }, '*')")
+        gl_renderer = page.evaluate("""() => {
+            try {
+                const c = document.querySelector('canvas');
+                const gl = c && (c.getContext('webgl2') || c.getContext('webgl'));
+                if (!gl) return 'unknown';
+                const ext = gl.getExtension('WEBGL_debug_renderer_info');
+                return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+            } catch (e) { return 'error:' + e.message; }
+        }""")
+        print(f"  [2/3] 页面与 WebGL 就绪（渲染器: {gl_renderer}）", flush=True)
 
-    if has_render_hook:
-        page.evaluate("() => window.__renderFrame(0)")
-    else:
-        page.evaluate("() => window.postMessage({ type: 'REEL_SEEK', time: 0 }, '*')")
-    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        hide_ui_for_cinema(page, hide_hud=hide_hud)
 
-    img_codec = "mjpeg" if jpeg_quality is not None else "png"
-    ffmpeg_cmd = [
-        "ffmpeg", "-y",
-        "-f", "image2pipe",
-        "-vcodec", img_codec,
-        "-framerate", str(fps),
-        "-i", "-",
-    ]
-    if tmp_wav is not None:
-        ffmpeg_cmd.extend(["-i", str(tmp_wav)])
-    # Theatrical IMAX film grading: subtle S-curve contrast, gentle cinema vignette, fine 1.5% film grain
-    cinema_vf = "eq=contrast=1.06:saturation=1.08:brightness=-0.01,vignette=PI/6.5,noise=alls=4:allf=t+u"
-    ffmpeg_cmd.extend([
-        "-vf", cinema_vf,
-        "-c:v", "libx264",
-        "-preset", preset,
-        "-crf", str(crf),
-        "-pix_fmt", "yuv420p",
-    ])
-    if tmp_wav is not None:
-        ffmpeg_cmd.extend(["-c:a", "aac", "-b:a", "192k", "-shortest"])
-    ffmpeg_cmd.extend(["-movflags", "+faststart", str(out_mp4)])
+        has_render_hook = page.evaluate("() => typeof window.__renderFrame === 'function'")
+        if not has_render_hook:
+            page.evaluate("() => window.postMessage({ type: 'REEL_PAUSE' }, '*')")
 
-    proc = subprocess.Popen(
-        ffmpeg_cmd,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-    )
+        if has_render_hook:
+            page.evaluate("() => window.__renderFrame(0)")
+        else:
+            page.evaluate("() => window.postMessage({ type: 'REEL_SEEK', time: 0 }, '*')")
+        page.wait_for_timeout(120)
 
-    t0 = time.time()
-    try:
-        for i in range(total_frames):
-            t_sec = min(i / fps, duration)
-            if has_render_hook:
-                page.evaluate("(t) => window.__renderFrame(t)", t_sec)
-            else:
-                page.evaluate("(t) => window.postMessage({ type: 'REEL_SEEK', time: t }, '*')", t_sec)
-                page.evaluate("() => new Promise(r => requestAnimationFrame(r))")
-
-            if jpeg_quality is not None:
-                frame_bytes = page.screenshot(type="jpeg", quality=jpeg_quality)
-            else:
-                frame_bytes = page.screenshot(type="png")
-
-            proc.stdin.write(frame_bytes)
-
-            if (i + 1) % max(1, fps * 2) == 0 or (i + 1) == total_frames:
-                elapsed = time.time() - t0
-                pct = (i + 1) / total_frames * 100.0
-                fps_real = (i + 1) / max(elapsed, 1e-6)
-                eta = (total_frames - (i + 1)) / max(fps_real, 1e-6)
-                print(
-                    f"  进度: {i + 1:4d}/{total_frames} ({pct:5.1f}%) | "
-                    f"速率 {fps_real:4.1f} 帧/秒 | 预计剩余 {eta:5.1f}s",
-                    end="\r",
-                    flush=True,
-                )
-        print()
-    finally:
-        if proc.stdin:
-            proc.stdin.close()
-        stderr_out = proc.stderr.read().decode("utf-8", errors="ignore") if proc.stderr else ""
-        ret = proc.wait()
-        context.close()
+        img_codec = "mjpeg" if jpeg_quality is not None else "png"
+        ffmpeg_cmd = [
+            "ffmpeg", "-y",
+            "-f", "image2pipe",
+            "-vcodec", img_codec,
+            "-framerate", str(fps),
+            "-i", "-",
+        ]
         if tmp_wav is not None:
-            tmp_wav.unlink(missing_ok=True)
+            ffmpeg_cmd.extend(["-i", str(tmp_wav)])
+        # Theatrical IMAX film grading: subtle S-curve contrast, gentle cinema vignette, fine 1.5% film grain
+        cinema_vf = "eq=contrast=1.06:saturation=1.08:brightness=-0.01,vignette=PI/6.5,noise=alls=4:allf=t+u"
+        ffmpeg_cmd.extend([
+            "-vf", cinema_vf,
+            "-c:v", "libx264",
+            "-preset", preset,
+            "-crf", str(crf),
+            "-pix_fmt", "yuv420p",
+        ])
+        if tmp_wav is not None:
+            ffmpeg_cmd.extend(["-c:a", "aac", "-b:a", "192k", "-shortest"])
+        ffmpeg_cmd.extend(["-movflags", "+faststart", str(local_mp4)])
+
+        print("  [3/3] 开始逐帧渲染并实时编码...", flush=True)
+        t0 = time.time()
+        with ffmpeg_log.open("wb") as log_f:
+            proc = subprocess.Popen(
+                ffmpeg_cmd,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=log_f,
+            )
+            try:
+                log_step = max(1, fps // 2)  # 每 0.5 秒（15 帧）打印一次，Colab 实时可见
+                for i in range(total_frames):
+                    t_sec = min(i / fps, duration)
+                    if has_render_hook:
+                        page.evaluate("(t) => window.__renderFrame(t)", t_sec)
+                    else:
+                        page.evaluate("(t) => window.postMessage({ type: 'REEL_SEEK', time: t }, '*')", t_sec)
+                        page.wait_for_timeout(20)
+
+                    if jpeg_quality is not None:
+                        frame_bytes = page.screenshot(type="jpeg", quality=jpeg_quality)
+                    else:
+                        frame_bytes = page.screenshot(type="png")
+
+                    proc.stdin.write(frame_bytes)
+
+                    if i == 0 or (i + 1) % log_step == 0 or (i + 1) == total_frames:
+                        elapsed = time.time() - t0
+                        pct = (i + 1) / total_frames * 100.0
+                        fps_real = (i + 1) / max(elapsed, 1e-6)
+                        eta = (total_frames - (i + 1)) / max(fps_real, 1e-6)
+                        print(
+                            f"  进度: {i + 1:4d}/{total_frames} ({pct:5.1f}%) | "
+                            f"速率 {fps_real:4.1f} 帧/秒 | 预计剩余 {eta:5.1f}s",
+                            flush=True,
+                        )
+            finally:
+                if proc.stdin:
+                    proc.stdin.close()
+                ret = proc.wait()
+                context.close()
+
         if ret != 0:
+            stderr_out = ffmpeg_log.read_text(encoding="utf-8", errors="ignore")
             raise RuntimeError(f"FFmpeg 编码失败（退出码 {ret}）：\n{stderr_out[-1000:]}")
 
+        shutil.copy2(local_mp4, out_mp4)
+
     size_mb = out_mp4.stat().st_size / (1024 * 1024)
-    print(f"[完成] {out_mp4.name} ({size_mb:.2f} MB，耗时 {time.time() - t0:.1f}s)")
+    print(f"[完成] {out_mp4.name} ({size_mb:.2f} MB，耗时 {time.time() - t0:.1f}s)", flush=True)
 
 
 def concat_mp4s(mp4_files: List[Path], final_mp4: Path):
@@ -641,7 +660,8 @@ def parse_args():
     parser.add_argument("--no-audio", action="store_true", help="禁用离线同步音轨合成，仅导出静音视频")
     parser.add_argument("--jpeg-quality", type=int, default=None, help="可选：使用 JPEG 管道加速截图（如 95）；默认使用无损 PNG")
     parser.add_argument("--three-js", default=None, help="可选：指定本地 three.min.js 路径（默认自动使用 vendor/three.r128.min.js）")
-    parser.add_argument("--gpu", action="store_true", help="尝试启用硬件 GPU 加速（适合本地独立显卡环境）")
+    parser.add_argument("--gpu", action="store_true", help="尝试启用硬件 GPU 加速（适合本地独立显卡或 Colab L4/T4 环境）")
+    parser.add_argument("--resume", action="store_true", help="跳过输出目录中已渲染完成的单幕 MP4，支持断点续渲")
     return parser.parse_args()
 
 
@@ -670,12 +690,18 @@ def main():
     base_url = f"http://127.0.0.1:{port}"
 
     launch_args = [
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
         "--enable-webgl",
         "--ignore-gpu-blocklist",
         "--autoplay-policy=no-user-gesture-required",
     ]
     if args.gpu:
-        launch_args.extend(["--use-gl=angle"])
+        if sys.platform.startswith("linux"):
+            # Headless Linux NVIDIA GPU (Colab L4/T4) uses EGL without X11
+            launch_args.extend(["--use-gl=angle", "--use-angle=gl-egl", "--enable-unsafe-swiftshader"])
+        else:
+            launch_args.extend(["--use-gl=angle"])
     else:
         launch_args.extend(["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
 
@@ -687,6 +713,10 @@ def main():
                 for shot_id, rel_path, default_dur, title in targets:
                     dur = args.duration if args.duration is not None else default_dur
                     shot_mp4 = out_dir / f"{shot_id}_{width}x{height}_{args.fps}fps.mp4"
+                    if args.resume and shot_mp4.is_file() and shot_mp4.stat().st_size > 100_000:
+                        print(f"\n[跳过已完成] {shot_mp4.name} ({shot_mp4.stat().st_size / (1024 * 1024):.2f} MB)", flush=True)
+                        rendered_files.append(shot_mp4)
+                        continue
                     render_single_shot(
                         browser=browser,
                         base_url=base_url,
