@@ -477,7 +477,7 @@ def is_valid_mp4(mp4_path: Path, expected_dur: float) -> bool:
         return False
 
 
-def launch_best_browser(playwright_obj, want_gpu: bool, probe_url: str, local_three_bytes: Optional[bytes]):
+def launch_best_browser(playwright_obj, want_gpu: bool, probe_url: str, local_three_bytes: Optional[bytes], require_gpu: bool = False):
     """
     自动探测当前环境可用的最快 Chromium WebGL + 截图组合，彻底杜绝 Colab 无头 GPU 下
     Page.screenshot 超时挂死的问题。
@@ -492,6 +492,21 @@ def launch_best_browser(playwright_obj, want_gpu: bool, probe_url: str, local_th
     candidates = []
     if want_gpu:
         if sys.platform.startswith("linux"):
+            import os as _os
+            if _os.environ.get("DISPLAY"):
+                # 0) Xvfb 虚拟显示器 + 有头模式 GPU（Colab NVIDIA L4/T4 最稳、截图绝不死锁）
+                candidates.append((
+                    "GPU-Xvfb-Vulkan",
+                    dict(headless=False, args=common_args + [
+                        "--use-gl=angle", "--use-angle=vulkan", "--enable-features=Vulkan",
+                    ]),
+                ))
+                candidates.append((
+                    "GPU-Xvfb-EGL",
+                    dict(headless=False, args=common_args + [
+                        "--use-gl=angle", "--use-angle=gl-egl",
+                    ]),
+                ))
             # 1) Full Chromium (--headless=new) + Vulkan (NVIDIA L4/T4 最快且截图不挂死)
             candidates.append((
                 "GPU-Vulkan (headless=new)",
@@ -519,13 +534,14 @@ def launch_best_browser(playwright_obj, want_gpu: bool, probe_url: str, local_th
                 dict(headless=True, args=common_args + ["--use-gl=angle"]),
             ))
 
-    # Guaranteed safe fallback: SwiftShader software WebGL (never hangs Page.screenshot)
-    candidates.append((
-        "SwiftShader (稳定兜底)",
-        dict(headless=True, args=common_args + [
-            "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
-        ]),
-    ))
+    if not require_gpu:
+        # Guaranteed safe fallback: SwiftShader software WebGL (never hangs Page.screenshot)
+        candidates.append((
+            "SwiftShader (稳定兜底)",
+            dict(headless=True, args=common_args + [
+                "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
+            ]),
+        ))
 
     last_err = None
     for label, launch_kwargs in candidates:
@@ -554,6 +570,8 @@ def launch_best_browser(playwright_obj, want_gpu: bool, probe_url: str, local_th
             }""")
             if gl_info == "no-webgl":
                 raise RuntimeError("WebGL 上下文创建失败")
+            if require_gpu and ("SwiftShader" in str(gl_info) or "llvmpipe" in str(gl_info)):
+                raise RuntimeError(f"未命中硬件 GPU（实际为 {gl_info}），拒绝浪费 GPU 计费")
             t_s = time.time()
             # 实测 1 帧截图，验证合成器读回不会超时挂死
             _ = page.screenshot(type="jpeg", quality=85, animations="disabled", timeout=10000)
@@ -782,6 +800,7 @@ def parse_args():
     parser.add_argument("--three-js", default=None, help="可选：指定本地 three.min.js 路径（默认自动使用 vendor/three.r128.min.js）")
     parser.add_argument("--gpu", action="store_true", help="尝试启用硬件 GPU 加速（适合本地独立显卡或 Colab L4/T4 环境）")
     parser.add_argument("--resume", action="store_true", help="跳过输出目录中已渲染完成的单幕 MP4，支持断点续渲")
+    parser.add_argument("--require-gpu", action="store_true", help="强制要求硬件 GPU，若退回 CPU 软渲则立即退出避免浪费算力")
     return parser.parse_args()
 
 
@@ -813,7 +832,7 @@ def main():
     try:
         with sync_playwright() as p:
             probe_url = f"{base_url}/{targets[0][1]}?render=1"
-            browser = launch_best_browser(p, want_gpu=args.gpu, probe_url=probe_url, local_three_bytes=local_three_bytes)
+            browser = launch_best_browser(p, want_gpu=args.gpu, probe_url=probe_url, local_three_bytes=local_three_bytes, require_gpu=args.require_gpu)
             try:
                 for shot_id, rel_path, default_dur, title in targets:
                     dur = args.duration if args.duration is not None else default_dur
