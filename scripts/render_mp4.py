@@ -452,6 +452,126 @@ def synthesize_shot_audio_wav(shot_id: str, duration: float, out_wav: Path, sr: 
             wf.setframerate(sr)
             wf.writeframes(bytes(frames))
 
+
+def is_valid_mp4(mp4_path: Path, expected_dur: float) -> bool:
+    """用 ffprobe 校验 MP4 是否完整有效（避免断点续渲误跳过上次中断留下的残缺文件）。"""
+    if not mp4_path.is_file() or mp4_path.stat().st_size < 100_000:
+        return False
+    if shutil.which("ffprobe") is None:
+        return True
+    try:
+        res = subprocess.run(
+            [
+                "ffprobe", "-v", "error",
+                "-show_entries", "format=duration",
+                "-of", "default=noprint_wrappers=1:nokey=1",
+                str(mp4_path),
+            ],
+            capture_output=True, text=True, timeout=10,
+        )
+        if res.returncode != 0 or not res.stdout.strip():
+            return False
+        dur = float(res.stdout.strip())
+        return dur >= max(1.0, expected_dur * 0.85)
+    except Exception:
+        return False
+
+
+def launch_best_browser(playwright_obj, want_gpu: bool, probe_url: str, local_three_bytes: Optional[bytes]):
+    """
+    自动探测当前环境可用的最快 Chromium WebGL + 截图组合，彻底杜绝 Colab 无头 GPU 下
+    Page.screenshot 超时挂死的问题。
+    """
+    common_args = [
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+        "--enable-webgl",
+        "--ignore-gpu-blocklist",
+        "--autoplay-policy=no-user-gesture-required",
+    ]
+    candidates = []
+    if want_gpu:
+        if sys.platform.startswith("linux"):
+            # 1) Full Chromium (--headless=new) + Vulkan (NVIDIA L4/T4 最快且截图不挂死)
+            candidates.append((
+                "GPU-Vulkan (headless=new)",
+                dict(headless=True, channel="chromium", args=common_args + [
+                    "--use-gl=angle", "--use-angle=vulkan", "--enable-features=Vulkan",
+                ]),
+            ))
+            # 2) Full Chromium (--headless=new) + EGL
+            candidates.append((
+                "GPU-EGL (headless=new)",
+                dict(headless=True, channel="chromium", args=common_args + [
+                    "--use-gl=angle", "--use-angle=gl-egl",
+                ]),
+            ))
+            # 3) Legacy headless shell + Vulkan
+            candidates.append((
+                "GPU-Vulkan (shell)",
+                dict(headless=True, args=common_args + [
+                    "--use-gl=angle", "--use-angle=vulkan", "--enable-features=Vulkan",
+                ]),
+            ))
+        else:
+            candidates.append((
+                "GPU-ANGLE",
+                dict(headless=True, args=common_args + ["--use-gl=angle"]),
+            ))
+
+    # Guaranteed safe fallback: SwiftShader software WebGL (never hangs Page.screenshot)
+    candidates.append((
+        "SwiftShader (稳定兜底)",
+        dict(headless=True, args=common_args + [
+            "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
+        ]),
+    ))
+
+    last_err = None
+    for label, launch_kwargs in candidates:
+        browser = None
+        try:
+            print(f"[引擎探测] 测试 {label} ...", flush=True)
+            browser = playwright_obj.chromium.launch(**launch_kwargs)
+            ctx = browser.new_context(viewport={"width": 640, "height": 360}, device_scale_factor=1)
+            page = ctx.new_page()
+            if local_three_bytes is not None:
+                page.route(
+                    "**/*three*.js*",
+                    lambda route: route.fulfill(status=200, content_type="application/javascript", body=local_three_bytes),
+                )
+            page.goto(probe_url, wait_until="domcontentloaded", timeout=20000)
+            page.wait_for_function("() => typeof window.THREE !== 'undefined'", timeout=15000)
+            page.wait_for_selector("canvas", timeout=15000)
+            gl_info = page.evaluate("""() => {
+                try {
+                    const c = document.querySelector('canvas');
+                    const gl = c && (c.getContext('webgl2') || c.getContext('webgl'));
+                    if (!gl) return 'no-webgl';
+                    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+                    return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+                } catch (e) { return 'err:' + e.message; }
+            }""")
+            if gl_info == "no-webgl":
+                raise RuntimeError("WebGL 上下文创建失败")
+            t_s = time.time()
+            # 实测 1 帧截图，验证合成器读回不会超时挂死
+            _ = page.screenshot(type="jpeg", quality=85, animations="disabled", timeout=10000)
+            dt_ms = (time.time() - t_s) * 1000.0
+            ctx.close()
+            print(f"[引擎就绪] 选用 {label} | WebGL: {gl_info} | 首帧截图耗时 {dt_ms:.0f}ms", flush=True)
+            return browser
+        except Exception as e:
+            last_err = e
+            print(f"[引擎探测] {label} 不可用（{str(e).splitlines()[0][:120]}），自动尝试下一方案...", flush=True)
+            if browser is not None:
+                try:
+                    browser.close()
+                except Exception:
+                    pass
+    raise RuntimeError(f"所有 Chromium 渲染模式均不可用：{last_err}")
+
+
 def hide_ui_for_cinema(page, hide_hud: bool):
     """隐藏底部控制条、交互提示与音频弹窗，保留电影级画面与字幕。"""
     selectors = ["#director-dock", "#audio-prompt", "#orbit-hint"]
@@ -577,9 +697,9 @@ def render_single_shot(
                         page.wait_for_timeout(20)
 
                     if jpeg_quality is not None:
-                        frame_bytes = page.screenshot(type="jpeg", quality=jpeg_quality)
+                        frame_bytes = page.screenshot(type="jpeg", quality=jpeg_quality, animations="disabled", timeout=60000)
                     else:
-                        frame_bytes = page.screenshot(type="png")
+                        frame_bytes = page.screenshot(type="png", animations="disabled", timeout=60000)
 
                     proc.stdin.write(frame_bytes)
 
@@ -689,34 +809,26 @@ def main():
     httpd, port = start_local_server(REPO_ROOT)
     base_url = f"http://127.0.0.1:{port}"
 
-    launch_args = [
-        "--no-sandbox",
-        "--disable-dev-shm-usage",
-        "--enable-webgl",
-        "--ignore-gpu-blocklist",
-        "--autoplay-policy=no-user-gesture-required",
-    ]
-    if args.gpu:
-        if sys.platform.startswith("linux"):
-            # Headless Linux NVIDIA GPU (Colab L4/T4) uses EGL without X11
-            launch_args.extend(["--use-gl=angle", "--use-angle=gl-egl", "--enable-unsafe-swiftshader"])
-        else:
-            launch_args.extend(["--use-gl=angle"])
-    else:
-        launch_args.extend(["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
-
     rendered_files: List[Path] = []
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True, args=launch_args)
+            probe_url = f"{base_url}/{targets[0][1]}?render=1"
+            browser = launch_best_browser(p, want_gpu=args.gpu, probe_url=probe_url, local_three_bytes=local_three_bytes)
             try:
                 for shot_id, rel_path, default_dur, title in targets:
                     dur = args.duration if args.duration is not None else default_dur
                     shot_mp4 = out_dir / f"{shot_id}_{width}x{height}_{args.fps}fps.mp4"
-                    if args.resume and shot_mp4.is_file() and shot_mp4.stat().st_size > 100_000:
+                    # 清理旧版遗留的 .tmp.wav 垃圾文件
+                    old_wav = shot_mp4.with_suffix(".tmp.wav")
+                    if old_wav.is_file():
+                        old_wav.unlink(missing_ok=True)
+                    if args.resume and is_valid_mp4(shot_mp4, dur):
                         print(f"\n[跳过已完成] {shot_mp4.name} ({shot_mp4.stat().st_size / (1024 * 1024):.2f} MB)", flush=True)
                         rendered_files.append(shot_mp4)
                         continue
+                    elif args.resume and shot_mp4.is_file():
+                        print(f"\n[清理残缺文件] 检测到未完成的 {shot_mp4.name}，将重新渲染...", flush=True)
+                        shot_mp4.unlink(missing_ok=True)
                     render_single_shot(
                         browser=browser,
                         base_url=base_url,
