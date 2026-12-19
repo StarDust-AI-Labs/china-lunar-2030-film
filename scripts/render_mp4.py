@@ -484,8 +484,10 @@ def launch_best_browser(playwright_obj, want_gpu: bool, probe_url: str, local_th
     """
     common_args = [
         "--no-sandbox",
+        "--disable-gpu-sandbox",
         "--disable-dev-shm-usage",
         "--enable-webgl",
+        "--enable-gpu-rasterization",
         "--ignore-gpu-blocklist",
         "--autoplay-policy=no-user-gesture-required",
     ]
@@ -494,7 +496,13 @@ def launch_best_browser(playwright_obj, want_gpu: bool, probe_url: str, local_th
         if sys.platform.startswith("linux"):
             import os as _os
             if _os.environ.get("DISPLAY"):
-                # 0) Xvfb 虚拟显示器 + 有头模式 GPU（Colab NVIDIA L4/T4 最稳、截图绝不死锁）
+                # 0) Xvfb 虚拟显示器 + 有头模式 GPU（Colab NVIDIA L4/T4 优先试 EGL 与 Vulkan）
+                candidates.append((
+                    "GPU-Xvfb-EGL-Native",
+                    dict(headless=False, args=common_args + [
+                        "--use-gl=egl",
+                    ]),
+                ))
                 candidates.append((
                     "GPU-Xvfb-Vulkan",
                     dict(headless=False, args=common_args + [
@@ -507,6 +515,19 @@ def launch_best_browser(playwright_obj, want_gpu: bool, probe_url: str, local_th
                         "--use-gl=angle", "--use-angle=gl-egl",
                     ]),
                 ))
+                candidates.append((
+                    "GPU-Xvfb-GLES-EGL",
+                    dict(headless=False, args=common_args + [
+                        "--use-gl=angle", "--use-angle=gles-egl",
+                    ]),
+                ))
+            # Headless native EGL candidate
+            candidates.append((
+                "GPU-EGL-Native (headless=new)",
+                dict(headless=True, channel="chromium", args=common_args + [
+                    "--use-gl=egl",
+                ]),
+            ))
             # 1) Full Chromium (--headless=new) + Vulkan (NVIDIA L4/T4 最快且截图不挂死)
             candidates.append((
                 "GPU-Vulkan (headless=new)",
@@ -559,19 +580,28 @@ def launch_best_browser(playwright_obj, want_gpu: bool, probe_url: str, local_th
             page.goto(probe_url, wait_until="domcontentloaded", timeout=20000)
             page.wait_for_function("() => typeof window.THREE !== 'undefined'", timeout=15000)
             page.wait_for_selector("canvas", timeout=15000)
+            page.wait_for_timeout(150)
             gl_info = page.evaluate("""() => {
                 try {
                     const c = document.querySelector('canvas');
                     const gl = c && (c.getContext('webgl2') || c.getContext('webgl'));
                     if (!gl) return 'no-webgl';
                     const ext = gl.getExtension('WEBGL_debug_renderer_info');
-                    return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+                    const r = (ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER);
+                    return r ? String(r) : 'unknown';
                 } catch (e) { return 'err:' + e.message; }
             }""")
-            if gl_info == "no-webgl":
-                raise RuntimeError("WebGL 上下文创建失败")
-            if require_gpu and ("SwiftShader" in str(gl_info) or "llvmpipe" in str(gl_info)):
-                raise RuntimeError(f"未命中硬件 GPU（实际为 {gl_info}），拒绝浪费 GPU 计费")
+            gl_str = str(gl_info or "").strip()
+            gl_low = gl_str.lower()
+            if not gl_str or gl_low in ("none", "null", "unknown", "no-webgl") or gl_low.startswith("err:"):
+                raise RuntimeError(f"WebGL 渲染器无效（{gl_str}）")
+            if require_gpu and (
+                "swiftshader" in gl_low
+                or "llvmpipe" in gl_low
+                or "software" in gl_low
+                or "softpipe" in gl_low
+            ):
+                raise RuntimeError(f"未命中硬件 GPU（实际为 {gl_str}），拒绝浪费 GPU 计费")
             t_s = time.time()
             # 实测 1 帧截图，验证合成器读回不会超时挂死
             _ = page.screenshot(type="jpeg", quality=85, animations="disabled", timeout=10000)
